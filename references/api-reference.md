@@ -1404,6 +1404,7 @@ Rather than polling `GET /social-posts` to find out whether something published,
 | `post.published` | Every targeted platform published |
 | `post.partially_failed` | Some platforms published and some failed |
 | `post.failed` | Every platform failed |
+| `post.manual_due` | A post's channels published by hand are due; `data.post` carries the post with its text and media URLs. It fires when the post's reminder goes out at its scheduled time, and the channels to publish by hand move to `status: "AWAITING_MANUAL"` with their own `mediaUrls` and `accountName`. Opt-in: list it in `events`. Use it to forward the post to a channel AdaptlyPost can't publish to (WhatsApp, Telegram groups, Slack, email) through n8n, Zapier or Make |
 | `account.unauthorized` | A platform rejected a connected account's token; `data.account` carries the account `id`, `platform`, `displayName`, `pageId` (Facebook), `status: "unauthorized"` and the platform's `reason`. The account stays on `/social-accounts` with `status: "unauthorized"` until reconnected |
 | `image.completed` | An AI image job finished; `data.image` carries `jobId`, `sessionId`, `prompt`, `imageUrl` and `imageId` |
 | `image.failed` | An AI image job failed; `data.image` carries `jobId`, `sessionId`, `prompt` and `error` |
@@ -1413,13 +1414,13 @@ Rather than polling `GET /social-posts` to find out whether something published,
 | `message.received` | A new inbound direct message; `data.conversation` and `data.message` |
 | `review.created` | A new Google review; `data.review` is an `InboxReview` |
 
-A webhook's `events` decides what it receives. Omitted or empty, it gets the seven post, account and image events above, for every post and account of the workspace, until it is deleted; webhooks created before `events` existed keep exactly that. Inbox events reach only a webhook whose `events` names them, and a non-empty `events` means only the listed events. Inbox events fire for items the sync finds after the first sync of a connection and channel, which imports history without firing anything, and arrive within about 10 minutes, not in real time. Register a webhook only for a URL the user gave and after they agree to what it will receive; to follow one post, poll `GET /social-posts/:id`. Post events carry `data.post`, account events `data.account`, image events `data.image`. `data.post` has the same shape as `GET /social-posts/:id`, so it carries every platform entry field, first comments and Google Business Profile settings included.
+A webhook's `events` decides what it receives. Omitted or empty, it gets the seven default events (`post.scheduled`, `post.published`, `post.partially_failed`, `post.failed`, `account.unauthorized`, `image.completed` and `image.failed`), for every post and account of the workspace, until it is deleted; webhooks created before `events` existed keep exactly that. `post.manual_due` and the inbox events reach only a webhook whose `events` names them, and a non-empty `events` means only the listed events. Inbox events fire for items the sync finds after the first sync of a connection and channel, which imports history without firing anything, and arrive within about 10 minutes, not in real time. Register a webhook only for a URL the user gave and after they agree to what it will receive; to follow one post, poll `GET /social-posts/:id`. Post events carry `data.post`, account events `data.account`, image events `data.image`. `data.post` has the same shape as `GET /social-posts/:id`, so it carries every platform entry field, first comments and Google Business Profile settings included.
 
 ### POST /api/v1/webhooks
 
 **Request:** `{ "url": "https://example.com/hooks/adaptlypost", "events": ["post.published", "post.failed"] }`
 
-`events` (string[], optional): the event names this webhook receives, from the table above. Omit it or send `[]` for the seven post, account and image events.
+`events` (string[], optional): the event names this webhook receives, from the table above. Omit it or send `[]` for the seven default post, account and image events.
 
 **Response:**
 
@@ -1446,7 +1447,7 @@ One webhook, without its secret.
 
 ### PATCH /api/v1/webhooks/:id
 
-Body accepts `url`, `active` and `events`. Set `active: false` to pause deliveries without losing the registration and its secret. `events` replaces the list; `[]` goes back to the seven post, account and image events.
+Body accepts `url`, `active` and `events`. Set `active: false` to pause deliveries without losing the registration and its secret. `events` replaces the list; `[]` goes back to the seven default post, account and image events.
 
 ### DELETE /api/v1/webhooks/:id
 
@@ -1481,6 +1482,8 @@ Compare with a timing-safe function, and reject timestamps that are far from now
 ### Delivery behaviour
 
 AdaptlyPost retries a failing endpoint 5 times with a 10 second timeout per attempt. When every delivery to a webhook has failed for 3 hours, its creator gets an email warning. When every delivery has failed for 3 days with no successful one in that time, the webhook is disabled and its creator gets a second email. An endpoint that answers `410 Gone` disables it at once. A disabled webhook gets nothing more until you reactivate it with `PATCH /webhooks/:id` and `{ "active": true }`. A successful delivery or re-enabling the webhook starts the count again.
+
+Delivery is at least once. A retried delivery carries the same `id`, so dedupe on it.
 
 ## Analytics
 
@@ -1729,7 +1732,7 @@ The full OpenAPI 3 spec, and the one endpoint that needs no authentication, so M
 `AVAILABLE`, `RECONNECT_REQUIRED`, `UNSUPPORTED`
 
 **WebhookEventName:**
-`post.scheduled`, `post.published`, `post.partially_failed`, `post.failed`, `account.unauthorized`, `image.completed`, `image.failed`, `comment.created`, `comment.replied`, `mention.created`, `message.received`, `review.created`
+`post.scheduled`, `post.published`, `post.partially_failed`, `post.failed`, `post.manual_due`, `account.unauthorized`, `image.completed`, `image.failed`, `comment.created`, `comment.replied`, `mention.created`, `message.received`, `review.created`
 
 ## Error Responses
 
