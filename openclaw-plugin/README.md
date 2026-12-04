@@ -147,6 +147,7 @@ OpenClaw's plugin permission requests docs.
 | `adaptlypost_list_pinterest_boards` | List the boards a Pinterest account can pin to, secret boards included. |
 | `adaptlypost_list_youtube_playlists` | List the playlists of a YouTube channel, private and unlisted ones included, to pass an `id` as `youtubeConfigs[].playlistId`. |
 | `adaptlypost_list_labels` | List the labels of the workspace, sorted by name, to pass their ids as `labelIds`. |
+| `adaptlypost_create_label` | Create a label with a name and a hex color. Labels never reach a platform, so it needs no approval. |
 | `adaptlypost_list_wordpress_categories` | List the categories of a WordPress site, to pass their ids as `wordpressConfigs[].categoryIds`. |
 | `adaptlypost_resolve_linkedin_organization` | Look up a LinkedIn company page by its URL or vanity name and return the `mention` to paste into a LinkedIn post. |
 | `adaptlypost_upload_media` | Upload files from `mediaDirs` or public URLs, returns public media URLs. Needs approval. |
@@ -209,7 +210,7 @@ Team tools:
 Creating or deleting a workspace and removing someone from the organization
 also need the key's creator to be an organization owner or admin.
 
-Fifty-five tools, fewer than the MCP server exposes. Post editing, deletion,
+Fifty-six tools, fewer than the MCP server exposes. Post editing, deletion,
 draft publishing, bulk scheduling and the finer analytics cuts (timeseries,
 per-platform breakdown, sync control) stay out. Those live in the
 [MCP server](https://github.com/TarasShyn/adaptlypost-mcp) and the REST API.
@@ -242,9 +243,11 @@ To file a post under labels, for example one label per brand, list them with
 `adaptlypost_create_post`. Each post reads its labels back as `labels`, and
 `adaptlypost_list_posts` takes `labelIds` to list the posts carrying any of
 them. To change the labels of a post that already exists, in any status,
-use `adaptlypost_set_post_labels`. Labels stay inside AdaptlyPost and never
-reach a platform. The plugin cannot create them; you make them in the
-AdaptlyPost app.
+use `adaptlypost_set_post_labels`. When no label has the name you want,
+`adaptlypost_create_label` creates one from a name (up to 40 characters,
+unique in the workspace) and a hex color; a workspace holds up to 100.
+Renaming and deleting labels stay in the AdaptlyPost app. Labels stay inside
+AdaptlyPost and never reach a platform.
 
 Google Business Profile locations go in `googleBusinessConnectionIds`. A post
 there is text, or text with one JPEG or PNG image up to 5 MB, up to 1500
@@ -287,6 +290,11 @@ replies do not carry it), and `pinterestConfigs[].aiGenerated` adds Pinterest's
 "AI modified" label. `pinterestConfigs[].aiGeneratedPerson` also discloses that
 the Pin shows a person generated with AI. Each `threadsConfigs` entry's `connectionId` must match one
 in `threadsConnectionIds`. The approval prompt shows each label.
+
+`threadsConfigs[].topicTag` sets the topic of a Threads post, sent to Threads
+as `topic_tag`. Unlike a hashtag in the text, the word stays out of the post
+text. It takes 1 to 50 characters with no periods or ampersands, one topic per
+post, and thread replies do not carry it. The approval prompt shows it.
 
 To mention a LinkedIn company page, call
 `adaptlypost_resolve_linkedin_organization` with the page URL

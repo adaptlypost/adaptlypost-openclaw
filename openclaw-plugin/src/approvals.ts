@@ -506,6 +506,7 @@ function settingLines(params: Record<string, unknown>): string[] {
   }
   for (const entry of configEntries(params, "threadsConfigs")) {
     if (entry.aiGenerated === true) lines.push("Threads: AI info label");
+    if (nonEmpty(entry.topicTag)) lines.push(`Threads: topic "${entry.topicTag}"`);
   }
   lines.push(...pinterestLines(params));
   if (params.twitterKeepLinks === true && stringArray(params.platforms).includes("TWITTER")) {
@@ -738,6 +739,7 @@ function platformEntryLines(entry: PostPlatform, fallbackText: string | undefine
     entry.youtubeAiGenerated === true ? "altered or synthetic content label" : undefined,
     entry.facebookAiGenerated === true ? "AI info label" : undefined,
     entry.threadsAiGenerated === true ? "AI info label" : undefined,
+    nonEmpty(entry.threadsTopicTag) ? `topic "${entry.threadsTopicTag}"` : undefined,
     entry.twitterAiGenerated === true ? "made with AI label" : undefined,
     entry.pinterestAiGenerated === true ? "AI modified label" : undefined,
     entry.pinterestAiGeneratedPerson === true ? "AI-generated person label" : undefined,

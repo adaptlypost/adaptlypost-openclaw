@@ -2,7 +2,7 @@
   "id": "adaptlypost",
   "name": "AdaptlyPost",
   "description": "Schedule and publish social posts to LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Telegram, Tumblr and WordPress from OpenClaw, read how they performed, and read and answer comments, mentions, direct messages and Google reviews.",
-  "version": "0.36.0",
+  "version": "0.37.0",
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -32,6 +32,7 @@
       "adaptlypost_list_pinterest_boards",
       "adaptlypost_list_youtube_playlists",
       "adaptlypost_list_labels",
+      "adaptlypost_create_label",
       "adaptlypost_list_wordpress_categories",
       "adaptlypost_resolve_linkedin_organization",
       "adaptlypost_upload_media",
@@ -144,6 +145,16 @@
       ]
     },
     "adaptlypost_list_labels": {
+      "configSignals": [
+        {
+          "rootPath": "plugins.entries.adaptlypost.config",
+          "required": [
+            "apiToken"
+          ]
+        }
+      ]
+    },
+    "adaptlypost_create_label": {
       "configSignals": [
         {
           "rootPath": "plugins.entries.adaptlypost.config",

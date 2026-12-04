@@ -2,7 +2,7 @@
 name: adaptlypost
 description: Schedule, publish and review social posts through the AdaptlyPost API on Instagram, X (Twitter), Bluesky, Mastodon, TikTok, Threads, LinkedIn, Facebook, Pinterest, YouTube, Google Business Profile, Telegram, Tumblr and WordPress accounts connected to AdaptlyPost, read their analytics, and read and answer the comments, mentions, direct messages and Google reviews they receive. Use only when the user has an AdaptlyPost account and asks to draft, schedule, publish, edit, label or delete a post on those accounts, upload media for such a post, pause, resume or delete a recurring post, list, re-check or disconnect the connected accounts, check a post's status, create a link for someone else to connect an account, create or delete a workspace, list or remove members, send, list or revoke an invitation, register a webhook at a URL they give, ask about views, likes, comments, followers or top posts on them, or read, reply to, hide, like or delete comments, mentions, messages and reviews in the AdaptlyPost inbox. Every reply, message, review reply, hide, delete, disconnect, connect link, webhook, workspace deletion, member removal and invitation needs the user's explicit yes first. Do not use for writing captions without posting, general social media advice, or accounts that are not connected to AdaptlyPost.
 homepage: https://adaptlypost.com
-version: 1.39.1
+version: 1.40.0
 required_environment_variables:
   - name: ADAPTLYPOST_API_KEY
     prompt: AdaptlyPost API key
@@ -615,7 +615,7 @@ Pass these as config arrays in the request body. See [references/platform-config
 | **X (Twitter)** | `twitterConfigs` | `quoteOf` (quote one of the account's own posts with the text as commentary), `aiGenerated` (made with AI label); top-level `twitterKeepLinks` keeps links clickable and `threadReplies` turns the post into a thread |
 | **Bluesky** | — | No config object, uses `blueskyConnectionIds`; top-level `threadReplies` turns the post into a thread |
 | **Mastodon** | — | No config object, uses `mastodonConnectionIds`; top-level `threadReplies` turns the post into a thread |
-| **Threads** | `threadsConfigs` | `aiGenerated` (AI info label); top-level `threadReplies` turns the post into a thread |
+| **Threads** | `threadsConfigs` | `aiGenerated` (AI info label), `topicTag` (the post's topic, sent as `topic_tag`); top-level `threadReplies` turns the post into a thread |
 | **Telegram** | — | No config object, uses `telegramConnectionIds` only |
 | **Tumblr** | `tumblrConfigs` | `tags` (up to 30, each at most 140 characters, no commas), `title`, `sourceUrl` |
 | **WordPress** | `wordpressConfigs` | `title`, `excerpt`, `categoryIds` (from `GET /social-accounts/:id/wordpress-categories`), `tags`, `status` (`PUBLISH`, `DRAFT` or `PENDING`) |
@@ -827,7 +827,7 @@ curl -s -H "Authorization: Bearer $ADAPTLYPOST_API_KEY" \
   "https://post.adaptlypost.com/post/api/v1/labels"
 ```
 
-Returns `{ "labels": [{ "id", "name", "color" }] }` with every label of the workspace, sorted by name. `color` is a hex such as `#3B82F6`. The API cannot create labels; the user makes them in the AdaptlyPost app. Needs `posts.read`. Then pass the ids as `labelIds` on `POST /social-posts`, `POST /social-posts/validate` or `PATCH /social-posts/:id`:
+Returns `{ "labels": [{ "id", "name", "color" }] }` with every label of the workspace, sorted by name. `color` is a hex such as `#3B82F6`. Needs `posts.read`. Then pass the ids as `labelIds` on `POST /social-posts`, `POST /social-posts/validate` or `PATCH /social-posts/:id`:
 
 ```json
 "labelIds": ["LABEL_ID"]
@@ -844,6 +844,16 @@ curl -s -X PUT -H "Authorization: Bearer $ADAPTLYPOST_API_KEY" -H "Content-Type:
 ```
 
 `labelIds` is required, up to 10 ids, and replaces every label of the post; `[]` removes them all. Labels never reach a platform, so changing them on a published post changes nothing there. Returns the post with its new `labels`. `400` when an id is not a label of the workspace, `404` when the post is not in the workspace.
+
+When no label has the name the user wants, create it. Needs `posts.draft`, so a Contributor key can create labels:
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $ADAPTLYPOST_API_KEY" -H "Content-Type: application/json" \
+  -d '{"name": "Acme", "color": "#3B82F6"}' \
+  "https://post.adaptlypost.com/post/api/v1/labels"
+```
+
+`name` (1-40 characters, trimmed before it is saved) and `color` (a hex `#RRGGBB` in any case, stored upper-case) are both required. Returns `201` with the label `{ "id", "name", "color" }`; pass its `id` in `labelIds`. Names are unique per workspace: `409` means a label with that name already exists, so take its id from `GET /labels` instead. `400` for an invalid name or color, or when the workspace already has 100 labels. Renaming and deleting labels stay in the AdaptlyPost app.
 
 ### Per-platform extras
 
@@ -862,7 +872,8 @@ All optional, and each takes at most one entry per platform. A platform the fiel
 - `youtubeConfigs[].aiGenerated: true`: disclose altered or synthetic content, such as an AI voice, an AI avatar or realistic footage that was generated or edited. YouTube shows its "Altered or synthetic content" label on the video. Works on videos and Shorts. Omit it or send `false` for no label.
 - `facebookConfigs[].aiGenerated: true`: disclose that the post was made or edited with AI. Facebook shows its "AI info" label on the post. Works on every `contentType: VIDEO` post, whatever its `postType`: Facebook publishes every video as a reel, and a video story carries the label too. Photos, carousels and text posts return `400` with the issue code `FACEBOOK_AI_LABEL_VIDEO_ONLY`. Omit it or send `false` for no label.
 - `twitterConfigs[].aiGenerated: true`: disclose that the post contains AI-generated media. Sets `made_with_ai` on the X post, and X labels it. Omit it or send `false` for no label. Bulk takes `twitterConfigs` at the batch level and per item, so X posts in a batch can carry the label.
-- `threadsConfigs[].aiGenerated: true`: disclose AI-generated content. Threads shows its "AI info" label on the post. Works on text, image, video and carousel posts; on a carousel the label covers the whole post. Thread replies do not carry it. Items are `{ connectionId, aiGenerated? }`, and `connectionId` must match an entry in `threadsConnectionIds`. Omit it or send `false` for no label.
+- `threadsConfigs[].aiGenerated: true`: disclose AI-generated content. Threads shows its "AI info" label on the post. Works on text, image, video and carousel posts; on a carousel the label covers the whole post. Thread replies do not carry it. Items are `{ connectionId, aiGenerated?, topicTag? }`, and `connectionId` must match an entry in `threadsConnectionIds`. Omit it or send `false` for no label.
+- `threadsConfigs[].topicTag`: Topic of the Threads post, sent to Threads as `topic_tag`. Unlike a hashtag in the text, the word stays out of the post text. 1-50 characters, no periods (`.`) or ampersands (`&`); anything else returns `400`. One topic per post; thread replies don't carry it. Use it when the user names a topic for the Threads post; leave it out for no topic. Other platforms ignore it. The platform entry reads it back as `threadsTopicTag`.
 - `pinterestConfigs[].aiGenerated: true`: disclose that the Pin was made or modified with AI. Sends Pinterest the `AI_MODIFIED` disclosure, which shows an "AI modified" label on the Pin. Works on image, video and carousel Pins. Omit it or send `false` for no label.
 - `pinterestConfigs[].aiGeneratedPerson: true`: disclose that the Pin shows a person generated with AI. Sends Pinterest the `SYNTHETIC_PERFORMER` disclosure, next to `AI_MODIFIED` when `aiGenerated` is also set. Works on image, video and carousel Pins. Omit it or send `false` for no disclosure. The platform entry reads it back as `pinterestAiGeneratedPerson`.
 - The post's platform entry reads the labels back as `twitterAiGenerated`, `threadsAiGenerated` and `pinterestAiGenerated`, set when that platform's copy carries the label. Other platforms ignore these fields.
@@ -947,7 +958,7 @@ Upload 1-20 files per request. Keep the file extension in `fileName`: a post rea
 - TikTok configs **require** `privacyLevel` — always set it (e.g., `PUBLIC_TO_EVERYONE`).
 - For a Pinterest post, pass the board the user named as `boardName`. Otherwise list the account's boards with `GET /social-accounts/:id/pinterest-boards`, ask the user which board to use, and pass its `id` as `boardId`. Never send both. Leave both out only when the user is happy with the default "AdaptlyPost" board. When the user names a section of the board, pass it as `boardSectionName`.
 - To add a YouTube video to a playlist, list the channel's playlists with `GET /social-accounts/:id/youtube-playlists`, match the one the user named or ask which one, and pass its `id` as `playlistId` in `youtubeConfigs`.
-- To put a label on a post, list the labels with `GET /labels`, match the one the user named or ask which one, and pass its `id` in `labelIds`. To change the labels of an existing post in any status, send them to `PUT /social-posts/:id/labels`. When no label has that name, tell the user to create it in the AdaptlyPost app, since the API cannot.
+- To put a label on a post, list the labels with `GET /labels`, match the one the user named or ask which one, and pass its `id` in `labelIds`. To change the labels of an existing post in any status, send them to `PUT /social-posts/:id/labels`. When no label has that name, create it with `POST /labels`, asking the user for a color if they did not give one.
 - To mention a LinkedIn company page, call `GET /linkedin-organizations/lookup` with the page URL or vanity name and paste the `mention` it returns. Ask for the page URL when you don't know the vanity name, since a partial name finds nothing.
 - For carousels, upload multiple files and include all public URLs in `mediaUrls`.
 - Use `platformTexts` to customize text per platform when cross-posting.
