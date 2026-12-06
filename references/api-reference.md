@@ -40,7 +40,7 @@ Which permission each endpoint needs:
 | `POST /webhooks`, `PATCH /webhooks/:id`, `DELETE /webhooks/:id`, `POST /webhooks/:id/test` | `webhooks.manage` | admin, editor |
 | `GET /analytics/*` | `analytics.read` | all |
 | `POST /analytics/sync` | `analytics.sync` | admin, editor |
-| `POST /ai/*`, `GET /ai/images/:jobId` | `ai.generate` | admin, editor, contributor |
+| `POST /ai/*`, `GET /ai/images`, `GET /ai/images/:jobId` | `ai.generate` | admin, editor, contributor |
 | `GET /inbox/*`, `POST /inbox/refresh` | `inbox.read` | all |
 | Every other `POST`, `PUT` and `DELETE` under `/inbox` (replies, messages, review replies, hide, unhide, like, unlike, delete, status changes) | `inbox.reply`, plus an active plan | admin, editor |
 
