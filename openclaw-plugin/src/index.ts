@@ -20,6 +20,7 @@ import {
   describeApproval,
   GATED_TOOLS,
   HIDE_INBOX_COMMENT_TOOL,
+  MOVE_ACCOUNT_TOOL,
   PAUSE_RECURRING_TOOL,
   REMOVE_ACCOUNT_TOOL,
   REMOVE_MEMBER_TOOL,
@@ -52,11 +53,13 @@ const POSTABLE_PLATFORMS = [
   Type.Literal("TELEGRAM"),
   Type.Literal("TUMBLR"),
   Type.Literal("WORDPRESS"),
+  Type.Literal("REDDIT"),
+  Type.Literal("MANUAL"),
 ];
 
 const Platform = Type.Union(POSTABLE_PLATFORMS, {
   description:
-    "AdaptlyPost platform identifier. GOOGLE_BUSINESS is Google Business Profile; TELEGRAM is a Telegram channel or group; TUMBLR is a Tumblr blog; WORDPRESS is a self-hosted WordPress site.",
+    "AdaptlyPost platform identifier. GOOGLE_BUSINESS is Google Business Profile; TELEGRAM is a Telegram channel or group; TUMBLR is a Tumblr blog; WORDPRESS is a self-hosted WordPress site; REDDIT is a Reddit account that posts to subreddits; MANUAL is a manual channel the user posts to by hand, where AdaptlyPost publishes nothing.",
 });
 
 const PostStatus = Type.Union([
@@ -64,6 +67,7 @@ const PostStatus = Type.Union([
   Type.Literal("SCHEDULED"),
   Type.Literal("PENDING"),
   Type.Literal("PUBLISHING"),
+  Type.Literal("AWAITING_MANUAL"),
   Type.Literal("COMPLETED"),
   Type.Literal("PARTIAL_FAILURE"),
   Type.Literal("FAILED"),
@@ -143,7 +147,7 @@ const AnalyticsRangeFields = {
   platforms: Type.Optional(
     Type.Array(Platform, {
       description:
-        "Restrict to these platforms; omit for every platform with analytics. MASTODON, TELEGRAM, TUMBLR and WORDPRESS have none and are ignored.",
+        "Restrict to these platforms; omit for every platform with analytics. MASTODON, TELEGRAM, TUMBLR, WORDPRESS, REDDIT and MANUAL have none and are ignored.",
     }),
   ),
   connectionIds: Type.Optional(
@@ -185,6 +189,24 @@ const ConnectionIdFields = {
     Type.Array(Type.String(), {
       description:
         "WordPress site ids from adaptlypost_accounts (platform WORDPRESS). The text becomes the body of a published blog post, up to 100,000 characters: blank lines start new paragraphs and bare links become clickable. Up to 20 JPEG, PNG, WebP or GIF images (20 MB each) or one MP4 or MOV video up to 500 MB; the first image is the featured image and the other images or the video follow the text. A site without a wordpressConfigs entry uses the first line of the text as the title.",
+    }),
+  ),
+  redditConnectionIds: Type.Optional(
+    Type.Array(Type.String(), {
+      description:
+        "Reddit account ids from adaptlypost_accounts (platform REDDIT). Each one needs a redditConfigs entry with a subreddit and a title, or a post that is not a draft fails with 400 REDDIT_SUBREDDIT_REQUIRED or REDDIT_TITLE_REQUIRED. REDDIT takes TEXT, IMAGE, VIDEO or CAROUSEL (2 to 10 images): text up to 30000 characters, JPEG, PNG, WebP or GIF images up to 20 MB each, or one MP4, MOV or WebM video up to 1 GB and 4 seconds to 15 minutes long. Reddit has no first comments, threads or analytics.",
+    }),
+  ),
+  manualChannelIds: Type.Optional(
+    Type.Array(Type.String(), {
+      description:
+        "Manual channels (\"Post it myself\", platform MANUAL in adaptlypost_accounts, such as a Substack) to plan the post for; send MANUAL in platforms too. AdaptlyPost publishes nothing there: at the post time the entry turns AWAITING_MANUAL, the post.manual_due webhook fires and the members get a reminder. Once the user posted it, call adaptlypost_mark_manual_post_posted. Manual channels are created in the AdaptlyPost app only.",
+    }),
+  ),
+  publishManuallyAccountIds: Type.Optional(
+    Type.Array(Type.String(), {
+      description:
+        "Connected accounts of this post that the user posts to by hand instead of AdaptlyPost publishing, by the same id used in the connection-id arrays (for Facebook, the account id in pageIds). Their entries get publishManually: true and turn AWAITING_MANUAL at the post time like a manual channel; call adaptlypost_mark_manual_post_posted once posted. An id the post does not go to is ignored.",
     }),
   ),
   pageIds: Type.Optional(
@@ -407,7 +429,7 @@ const PlatformConfigFields = {
         aiGenerated: Type.Optional(
           Type.Boolean({
             description:
-              'Disclose that the post was made or edited with AI. Facebook shows its "AI info" label on the post. Works on every contentType VIDEO post, whatever its postType: Facebook publishes every video as a reel, and a video story carries the label too. Photos, carousels and text posts are rejected with a 400. Omit it or send false for no label.',
+              'Disclose that the post was made or edited with AI. Facebook shows its "AI info" label on the post. Works on every contentType VIDEO post, whatever its postType (Facebook publishes every video as a reel, and a video story carries the label too), and on IMAGE and CAROUSEL posts that are not stories, which get the label from an edit sent right after they publish. Text posts and photo stories are rejected with a 400. Omit it or send false for no label.',
           }),
         ),
       }),
@@ -635,6 +657,46 @@ const PlatformConfigFields = {
       },
     ),
   ),
+  redditConfigs: Type.Optional(
+    Type.Array(
+      Type.Object({
+        connectionId: Type.String({ description: "A Reddit account id from redditConnectionIds." }),
+        subreddit: Type.Optional(
+          Type.String({
+            pattern: "^[A-Za-z0-9_]{2,21}$",
+            description:
+              "Subreddit name without r/, from adaptlypost_list_reddit_subreddits for this account. Needed unless the post is a draft (400 REDDIT_SUBREDDIT_REQUIRED).",
+          }),
+        ),
+        title: Type.Optional(
+          Type.String({
+            maxLength: 300,
+            description:
+              "Title of the Reddit post, up to 300 characters; the post text becomes its body. Needed unless the post is a draft (400 REDDIT_TITLE_REQUIRED).",
+          }),
+        ),
+        flairId: Type.Optional(
+          Type.String({
+            minLength: 1,
+            description:
+              "A flair id of the chosen subreddit from adaptlypost_list_reddit_subreddits. Send one when the subreddit has isFlairRequired: true, or Reddit refuses the post.",
+          }),
+        ),
+        link: Type.Optional(
+          Type.String({
+            maxLength: 2048,
+            description:
+              "A public http or https link sent with the post. A link to a private or internal address fails with 400 REDDIT_LINK_NOT_PUBLIC.",
+          }),
+        ),
+        nsfw: Type.Optional(Type.Boolean({ description: "Mark the post NSFW. Defaults to false." })),
+      }),
+      {
+        description:
+          "Reddit per-account options. connectionId must match an entry in redditConnectionIds, and every Reddit account of a post that is not a draft needs an entry with subreddit and title. Call adaptlypost_list_reddit_subreddits for that account, ask the user which subreddit to post in unless they named one, and pick one whose allowImages, allowVideos or allowGalleries fits the media.",
+      },
+    ),
+  ),
 };
 
 const FirstComment = Type.Object({
@@ -660,6 +722,13 @@ const FirstComment = Type.Object({
       maximum: 10080,
       description:
         "How many minutes after the platform publishes to post the comment, up to 10080 (7 days). Omit it or send 0 for no delay. The comment goes out within about a minute of that time; without a delay, within about a minute of the post (about two minutes on YouTube). Once the post is published the delay cannot be changed; deleting the post cancels a comment that has not gone out yet.",
+    }),
+  ),
+  mediaUrls: Type.Optional(
+    Type.Array(Type.String(), {
+      maxItems: 4,
+      description:
+        "Images to attach to the comment, as publicUrl values from adaptlypost_upload_media. Up to 4 on TWITTER, THREADS, BLUESKY and MASTODON, 1 on FACEBOOK and LINKEDIN; INSTAGRAM and YOUTUBE comments take text only and refuse images with 400.",
     }),
   ),
 });
@@ -757,7 +826,7 @@ const PostParameters = Type.Object({
     ],
     {
       description:
-        "Must match the media supplied. CAROUSEL needs more than one mediaUrl: up to 4 on Bluesky and Mastodon, 5 on Pinterest, 10 on Instagram, Facebook, Threads and Telegram, 20 on X, LinkedIn and WordPress, 30 on Tumblr and 35 on TikTok. DOCUMENT is LinkedIn only: exactly one PDF, PPT, PPTX, DOC or DOCX file (max 100 MB, 300 pages), titled with linkedinConfigs.",
+        "Must match the media supplied. CAROUSEL needs more than one mediaUrl: up to 4 on Bluesky and Mastodon, 5 on Pinterest, 10 on Instagram, Facebook, Threads, Telegram and Reddit, 20 on X, LinkedIn and WordPress, 30 on Tumblr and 35 on TikTok. DOCUMENT is LinkedIn only: exactly one PDF, PPT, PPTX, DOC or DOCX file (max 100 MB, 300 pages), titled with linkedinConfigs.",
     },
   ),
   text: Type.Optional(Type.String({ description: "Default caption shared across platforms." })),
@@ -769,13 +838,13 @@ const PostParameters = Type.Object({
   firstComments: Type.Optional(
     Type.Array(FirstComment, {
       description:
-        "A comment posted from the same account within about a minute of the platform publishing (about two minutes on YouTube), or within about a minute of delayMinutes after it when the entry sets one, one entry per platform: a comment on LinkedIn, YouTube, Facebook and Instagram, a reply on X, Threads, Bluesky and Mastodon. The platform must be in platforms and must not also have threadReplies. Not for private or made for kids YouTube videos or Facebook and Instagram stories. A failed comment never fails the post; adaptlypost_list_posts shows firstCommentStatus, firstCommentError, firstCommentDelayMinutes and firstCommentDueAt (set once the platform publishes; a PENDING comment goes out within about a minute of that time) per platform. A Facebook Page or Instagram account connected before Facebook and Instagram got first comments needs one reconnect, or its comment fails. On X it is not retried and costs credits like any X post on a lifetime-deal account.",
+        "A comment posted from the same account within about a minute of the platform publishing (about two minutes on YouTube), or within about a minute of delayMinutes after it when the entry sets one, one entry per platform: a comment on LinkedIn, YouTube, Facebook and Instagram, a reply on X, Threads, Bluesky and Mastodon. The platform must be in platforms and must not also have threadReplies. Not for private or made for kids YouTube videos or Facebook and Instagram stories. A comment can carry images through mediaUrls. A failed comment never fails the post; adaptlypost_list_posts shows firstCommentStatus, firstCommentError, firstCommentDelayMinutes and firstCommentDueAt (set once the platform publishes; a PENDING comment goes out within about a minute of that time) per platform. A Facebook Page or Instagram account connected before Facebook and Instagram got first comments, or a Threads account connected before 2026-11-28, needs one reconnect, or its comment fails. On X it is not retried and is billed like any X post.",
     }),
   ),
   threadReplies: Type.Optional(
     Type.Array(ThreadReplies, {
       description:
-        "Turns the post into a thread on X, Threads, Bluesky or Mastodon, one entry per platform: the post opens it and each text goes out from the same account as a reply to the one before, up to 25 replies. Each reply can carry up to 4 images through mediaUrls, uploaded with adaptlypost_upload_media like the post's own media. The platform must be in platforms and must not also have a first comment. AdaptlyPost refuses with 400 a reply with neither text nor images, a reply over the limit, more than 4 images or a video on a reply, and a second entry for one platform. Replies start about 10 seconds after the platform publishes, 2 seconds apart; a failed run is retried up to 3 times and resumes after the last reply that went out, except on X, where it is not retried and a lifetime-deal account pays for each reply like any X post. A failed thread never fails the post; adaptlypost_list_posts shows threadStatus, threadReplyIds and threadError per platform.",
+        "Turns the post into a thread on X, Threads, Bluesky or Mastodon, one entry per platform: the post opens it and each text goes out from the same account as a reply to the one before, up to 25 replies. Each reply can carry up to 4 images through mediaUrls, uploaded with adaptlypost_upload_media like the post's own media. The platform must be in platforms and must not also have a first comment. AdaptlyPost refuses with 400 a reply with neither text nor images, a reply over the limit, more than 4 images or a video on a reply, and a second entry for one platform. Replies start about 10 seconds after the platform publishes, 2 seconds apart; a failed run is retried up to 3 times and resumes after the last reply that went out, except on X, where it is not retried and each reply is billed like any X post. A Threads account connected before 2026-11-28 needs one reconnect before its replies go out. A failed thread never fails the post; adaptlypost_list_posts shows threadStatus, threadReplyIds and threadError per platform.",
     }),
   ),
   mediaUrls: Type.Optional(
@@ -791,12 +860,24 @@ const PostParameters = Type.Object({
   ),
   mode: Type.Union([Type.Literal("DRAFT"), Type.Literal("SCHEDULE"), Type.Literal("PUBLISH_NOW")], {
     description:
-      "DRAFT: save without publishing; a scheduledAt is kept as the draft's planned date and nothing is scheduled. SCHEDULE: publish at scheduledAt. PUBLISH_NOW: publish immediately. SCHEDULE and PUBLISH_NOW require user approval.",
+      "DRAFT: save without publishing; a scheduledAt is kept as the draft's planned date and nothing is scheduled. SCHEDULE: publish at scheduledAt, or at the next free time of the posting queue named by queueId. PUBLISH_NOW: publish immediately. SCHEDULE and PUBLISH_NOW require user approval.",
   }),
   scheduledAt: Type.Optional(
     Type.String({
       description:
-        "Absolute ISO 8601 instant. Required with mode SCHEDULE, where it must be in the future. Optional with mode DRAFT, where it is the draft's planned date: the post stays a draft, and publishing it in the AdaptlyPost app schedules it for that date. Rejected with PUBLISH_NOW.",
+        "Absolute ISO 8601 instant. Required with mode SCHEDULE unless queueId is sent, and then it must be in the future. Optional with mode DRAFT, where it is the draft's planned date: the post stays a draft, and publishing it in the AdaptlyPost app schedules it for that date. Rejected with PUBLISH_NOW and with queueId.",
+    }),
+  ),
+  queueId: Type.Optional(
+    Type.String({
+      description:
+        "A posting queue id from adaptlypost_list_posting_queues. Needs mode SCHEDULE and no scheduledAt: the post takes the next free time of that queue for its accounts and carries queueId from then on. Not with recurrence. Fails with 404 posting_queue_not_found (use a queue from the list), 400 posting_queue_has_no_slots (the user adds posting times in the app), 400 posting_queue_full (free a time or use another queue) or 409 posting_queue_busy (retry).",
+    }),
+  ),
+  queuePosition: Type.Optional(
+    Type.Union([Type.Literal("NEXT_FREE"), Type.Literal("FIRST")], {
+      description:
+        "Where the post goes in the queue named by queueId. NEXT_FREE (the default) takes the first time no other post of the same accounts holds. FIRST takes the first time of the queue and moves every post already queued one time later. Ignored without queueId.",
     }),
   ),
   timezone: Type.Optional(
@@ -839,7 +920,7 @@ const PostParameters = Type.Object({
   twitterKeepLinks: Type.Optional(
     Type.Boolean({
       description:
-        "Keep links in the X text clickable. By default every link in X text is broken (example.com becomes example. com) because X charges over 10 times more for a post with a link. Only AppSumo lifetime deals can turn this on, and a kept link costs 20 credits instead of 2; true on any other plan is a 400. Ignored when the X text has no link.",
+        "Keep links in the X text clickable. By default every link in X text is broken (example.com becomes example. com) because X charges over 10 times more for a post with a link. Any plan can turn this on, and each X post or reply that keeps a link costs 20 credits. An X post without a kept link is free, except on AppSumo lifetime deals, where it costs 2 credits. Ignored when the X text has no link.",
     }),
   ),
   labelIds: Type.Optional(
@@ -917,7 +998,7 @@ export default definePluginEntry({
   id: "adaptlypost",
   name: "AdaptlyPost",
   description:
-    "Schedule and publish social posts to LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Telegram, Tumblr and WordPress, read how they performed, and read and answer comments, mentions, direct messages and Google reviews.",
+    "Schedule and publish social posts to LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Telegram, Tumblr, WordPress and Reddit, plan posts the user publishes by hand, read how they performed, and read and answer comments, mentions, direct messages and Google reviews.",
   register(api) {
     const cfg = (): PluginConfig => readConfig(api as { config?: unknown });
     const approvals = new ApprovalLedger();
@@ -958,7 +1039,7 @@ export default definePluginEntry({
       name: "adaptlypost_accounts",
       label: "AdaptlyPost: list accounts",
       description:
-        "List the social accounts connected to the token's workspace across all fourteen platforms you can post to. Returns { accounts } with id, platform, displayName, username, avatarUrl, status, pageId for Facebook pages, and supportsInstagramAudio for Instagram accounts. For a Pinterest account, adaptlypost_list_pinterest_boards returns the boards it can pin to; for a YouTube channel, adaptlypost_list_youtube_playlists returns its playlists; for a WordPress site, adaptlypost_list_wordpress_categories returns its categories. A Google Business Profile account (platform GOOGLE_BUSINESS) is one location: displayName is its title and username is empty. A Telegram account (platform TELEGRAM) is a channel or group: displayName is the chat title, username is its public @username without the @ (empty for a private chat) and avatarUrl is empty. A Telegram chat, Tumblr blog or WordPress site can only be connected in the AdaptlyPost app, not through this plugin. Call this before adaptlypost_create_post: it takes these ids, never usernames. Put each id in the array for its platform (linkedinConnectionIds, tiktokConnectionIds, and so on); Facebook page accounts go in pageIds, Google Business Profile locations in googleBusinessConnectionIds, Telegram chats in telegramConnectionIds, Tumblr blogs in tumblrConnectionIds, WordPress sites in wordpressConnectionIds. status is active or unauthorized; an unauthorized account stays listed but its platform rejected the stored token (unauthorizedReason says why) and adaptlypost_create_post refuses it with 400, so skip it and tell the user to reconnect it in the dashboard, then adaptlypost_check_account to confirm. Not for post history or publishing status: use adaptlypost_list_posts or adaptlypost_post_results for those. Takes no arguments.",
+        "List the social accounts connected to the token's workspace across all fifteen platforms you can post to, plus its manual channels. Returns { accounts } with id, platform, displayName, username, avatarUrl, status, pageId for Facebook pages, supportsInstagramAudio for Instagram accounts, and postingUrl for a manual channel when it has one. A manual channel (platform MANUAL, such as a Substack) is a place the user posts to by hand: put its id in manualChannelIds to plan a post for it, and AdaptlyPost publishes nothing there. For a Pinterest account, adaptlypost_list_pinterest_boards returns the boards it can pin to; for a Reddit account, adaptlypost_list_reddit_subreddits returns the subreddits it can post in; for a YouTube channel, adaptlypost_list_youtube_playlists returns its playlists; for a WordPress site, adaptlypost_list_wordpress_categories returns its categories. A Google Business Profile account (platform GOOGLE_BUSINESS) is one location: displayName is its title and username is empty. A Telegram account (platform TELEGRAM) is a channel or group: displayName is the chat title, username is its public @username without the @ (empty for a private chat) and avatarUrl is empty. A Telegram chat, Tumblr blog or WordPress site can only be connected in the AdaptlyPost app, not through this plugin. Call this before adaptlypost_create_post: it takes these ids, never usernames. Put each id in the array for its platform (linkedinConnectionIds, tiktokConnectionIds, and so on); Facebook page accounts go in pageIds, Google Business Profile locations in googleBusinessConnectionIds, Telegram chats in telegramConnectionIds, Tumblr blogs in tumblrConnectionIds, WordPress sites in wordpressConnectionIds, Reddit accounts in redditConnectionIds, manual channels in manualChannelIds. adaptlypost_move_account moves an account to another workspace. status is active or unauthorized; an unauthorized account stays listed but its platform rejected the stored token (unauthorizedReason says why) and adaptlypost_create_post refuses it with 400, so skip it and tell the user to reconnect it in the dashboard, then adaptlypost_check_account to confirm. Not for post history or publishing status: use adaptlypost_list_posts or adaptlypost_post_results for those. Takes no arguments.",
       parameters: Type.Object({}),
       async execute(_toolCallId, _params, signal) {
         return jsonResult(await callApi(cfg(), "GET", "/social-accounts", { signal }));
@@ -1000,6 +1081,61 @@ export default definePluginEntry({
         const { account_id: accountId } = params as { account_id: string };
         return jsonResult(
           await callApi(cfg(), "DELETE", `/social-accounts/${encodeURIComponent(accountId)}`, { signal }),
+        );
+      },
+    });
+
+    api.registerTool({
+      name: "adaptlypost_preview_account_move",
+      label: "AdaptlyPost: preview an account move",
+      description:
+        "Check whether a connected account can move to another workspace of the same organization, without moving anything, and count what would go with it. Returns { id, platform, displayName, pageId (Facebook), workspaceId, movingPostCount, splittingPostCount }: movingPostCount is the draft and scheduled posts that go to this account only, which move whole and leave their labels, posting queue and recurring series behind; splittingPostCount is the draft and scheduled posts that also go to other accounts, whose part for this account becomes its own post in the target workspace. Show the user the account, the target workspace and these counts, and confirm both with them before calling adaptlypost_move_account. It does not check the target workspace's connection limit; only the move does. Needs an Admin key (accounts.manage), and the key's creator must be an organization owner or admin, or it fails with 403 permission_denied. Fails with 404 when the account is not in this workspace or the target workspace is not in the organization. Nothing changes.",
+      parameters: Type.Object({
+        account_id: Type.String({
+          description: "The account id from adaptlypost_accounts (or the Facebook pageId).",
+        }),
+        workspace_id: Type.String({
+          description: "The workspace to move the account to, an id from adaptlypost_list_workspaces in the same organization.",
+        }),
+      }),
+      async execute(_toolCallId, params, signal) {
+        const { account_id: accountId, workspace_id: workspaceId } = params as {
+          account_id: string;
+          workspace_id: string;
+        };
+        return jsonResult(
+          await callApi(cfg(), "GET", `/social-accounts/${encodeURIComponent(accountId)}/move-preview`, {
+            query: { workspaceId },
+            signal,
+          }),
+        );
+      },
+    });
+
+    api.registerTool({
+      name: MOVE_ACCOUNT_TOOL,
+      label: "AdaptlyPost: move an account to another workspace",
+      description:
+        "Move a connected account, with its stored login, to another workspace of the same organization, the way the Connectors page does. It takes its analytics, inbox, drafts and scheduled posts along: posts for this account only move whole, and a post shared with accounts that stay is split so the part for this account moves. Recurring posts and RSS feeds keep running without it. Call adaptlypost_preview_account_move first and confirm the account and the target workspace with the user; never move on your own judgment. Every call pauses for the user's approval, and the prompt names the account, the target workspace and how many posts move or split. Needs an Admin key (accounts.manage), and the key's creator must be an organization owner or admin, or it fails with 403 permission_denied. Fails with 404 when the account is not in this workspace or the target workspace is not in the organization, and with 409 workspace_connection_limit_reached when the target workspace has used its connection limit (the user frees a connection there first). Returns { id, platform, displayName, pageId, workspaceId, moved: true }; the account keeps its id but leaves this key's workspace, so this key no longer sees it.",
+      parameters: Type.Object({
+        account_id: Type.String({
+          description: "The account id from adaptlypost_accounts (or the Facebook pageId).",
+        }),
+        workspace_id: Type.String({
+          description: "The workspace to move the account to, an id from adaptlypost_list_workspaces in the same organization.",
+        }),
+      }),
+      async execute(toolCallId, params, signal) {
+        approvals.consume(toolCallId, MOVE_ACCOUNT_TOOL, params);
+        const { account_id: accountId, workspace_id: workspaceId } = params as {
+          account_id: string;
+          workspace_id: string;
+        };
+        return jsonResult(
+          await callApi(cfg(), "POST", `/social-accounts/${encodeURIComponent(accountId)}/move`, {
+            body: { workspaceId },
+            signal,
+          }),
         );
       },
     });
@@ -1049,6 +1185,26 @@ export default definePluginEntry({
         const { account_id: accountId } = params as { account_id: string };
         return jsonResult(
           await callApi(cfg(), "GET", `/social-accounts/${encodeURIComponent(accountId)}/pinterest-boards`, {
+            signal,
+          }),
+        );
+      },
+    });
+
+    api.registerTool({
+      name: "adaptlypost_list_reddit_subreddits",
+      label: "AdaptlyPost: list Reddit subreddits",
+      description:
+        "List the subreddits a connected Reddit account can post to. Returns { subreddits } with name, allowImages, allowVideos, allowGalleries (whether a CAROUSEL post is allowed), isFlairRequired and flairs ({ id, text }, moderator-only flairs left out); allowImages, allowVideos and allowGalleries are null when Reddit does not say, and isFlairRequired is null when Reddit did not answer for that subreddit. Call it before posting to Reddit, ask the user which subreddit to post in unless they already named one, and pass its name as redditConfigs[].subreddit in adaptlypost_create_post, with a title. When isFlairRequired is true, ask which flair to use and pass its id as redditConfigs[].flairId, or Reddit refuses the post. Pick a subreddit whose allow flags fit the post's media. A subreddit list belongs to one Reddit account, so call it once per Reddit account. An empty list means Reddit could not be read for the account right now. Fails with 404 when account_id is not a Reddit account in the token's workspace. Nothing is posted.",
+      parameters: Type.Object({
+        account_id: Type.String({
+          description: "Reddit account id from adaptlypost_accounts.",
+        }),
+      }),
+      async execute(_toolCallId, params, signal) {
+        const { account_id: accountId } = params as { account_id: string };
+        return jsonResult(
+          await callApi(cfg(), "GET", `/social-accounts/${encodeURIComponent(accountId)}/reddit-subreddits`, {
             signal,
           }),
         );
@@ -1191,7 +1347,7 @@ export default definePluginEntry({
       name: CREATE_POST_TOOL,
       label: "AdaptlyPost: create or schedule a post",
       description:
-        "Create one post for one or more platforms. mode is required and says what happens: DRAFT stores it for review in the AdaptlyPost app and needs no approval; SCHEDULE (with a future scheduledAt) and PUBLISH_NOW pause for the user's approval of the exact content, accounts and timing, and a denied or unanswered approval publishes nothing. Pick DRAFT whenever the user has not explicitly said to post now or at a set time, and always in unattended runs. The API key carries a workspace role: a Contributor key can only draft, so SCHEDULE and PUBLISH_NOW get 403 permission_denied from AdaptlyPost; when the plugin knows the key cannot do what was asked, the approval prompt says so and offers to save a draft instead, and the result then carries savedAsDraft: true. Publishing runs asynchronously per platform, so the response ({ postId, queuedPlatforms, skippedPlatforms, isScheduled, scheduledAt }) is not the outcome; read adaptlypost_post_results, where each platform succeeds or fails on its own. skippedPlatforms lists each platform AdaptlyPost left out of the post as { platform, reason }: when it is not empty, tell the user which platforms were skipped and why, and ask before posting again. Every account must be connected: an account whose status in adaptlypost_accounts is unauthorized makes AdaptlyPost refuse the whole post with 400, so the plugin refuses it before the approval prompt. Call adaptlypost_accounts first: each platform in platforms needs its connection-id array (linkedinConnectionIds, pageIds for Facebook, and so on), one account per platform. TikTok needs tiktokConfigs with privacyLevel. For Pinterest, pass the board the user named as boardName in pinterestConfigs, or a boardId from adaptlypost_list_pinterest_boards, never both; with neither the pin goes to a public board named AdaptlyPost. To pin into a section of that board, pass the section the user named as boardSectionName, or its boardSectionId. To add a YouTube video to a playlist, pass a playlist id from adaptlypost_list_youtube_playlists as youtubeConfigs[].playlistId. To file the post under labels, pass ids from adaptlypost_list_labels as labelIds. For a LinkedIn document (PDF, slides or Word file) use contentType DOCUMENT with that one file in mediaUrls and only LINKEDIN in platforms. Google Business Profile (GOOGLE_BUSINESS) takes TEXT or IMAGE with one JPEG or PNG up to 5 MB and text up to 1500 characters; set an event, offer or button with googleBusinessConfigs. Tumblr (TUMBLR) takes tags, a title and a source link through tumblrConfigs. WordPress (WORDPRESS) publishes the text as a blog post; set the title, excerpt, categories (ids from adaptlypost_list_wordpress_categories) and tags with wordpressConfigs. Telegram (TELEGRAM) takes TEXT, IMAGE, VIDEO or CAROUSEL with text up to 4096 characters, up to 10 images (JPEG, PNG or WebP, 10 MB each) or one MP4 or MOV video up to 50 MB; a caption over 1024 characters goes out as its own message after the media, and a video takes an image or a frame as its thumbnail through platformThumbnails. When the media does not fit one platform (a video too long for TikTok, more images than X takes), give that platform its own through platformMedia. For Instagram audio on a Reel, find an audioId with adaptlypost_search_instagram_audio. On LinkedIn, mention a company page in the text with @[Page Name](urn:li:organization:<id>); get that mention from adaptlypost_resolve_linkedin_organization with the page URL or vanity name. To reshare a LinkedIn post use linkedinConfigs[].reshareOf; to quote one of the X account's own posts use twitterConfigs[].quoteOf. The approval prompt also shows each platform's own media from platformMedia, first comments, thread replies with their image counts, LinkedIn reshares, X quotes, YouTube tags, playlists and early uploads with scheduleOnYouTube, TikTok interaction settings, Instagram collaborators, user tags, audio and story sharing, Google Business Profile topics and buttons, the Pinterest board and section, Threads topics, Tumblr and WordPress titles, categories and tags, and kept X links. mediaUrls must come from adaptlypost_upload_media, or the call fails with 'Media file(s) not found in storage'. Vary the caption per platform with platformTexts when posting widely: identical text across many accounts is what spam classifiers look for. To repeat the post (every Monday, daily, monthly, yearly), add recurrence with mode SCHEDULE; the response then carries recurringPostId, and postId is the first post. A recurring post cannot be a draft or include TikTok, and only the create call takes recurrence.",
+        "Create one post for one or more platforms. mode is required and says what happens: DRAFT stores it for review in the AdaptlyPost app and needs no approval; SCHEDULE (with a future scheduledAt or a queueId) and PUBLISH_NOW pause for the user's approval of the exact content, accounts and timing, and a denied or unanswered approval publishes nothing. Pick DRAFT whenever the user has not explicitly said to post now or at a set time, and always in unattended runs. The API key carries a workspace role: a Contributor key can only draft, so SCHEDULE and PUBLISH_NOW get 403 permission_denied from AdaptlyPost; when the plugin knows the key cannot do what was asked, the approval prompt says so and offers to save a draft instead, and the result then carries savedAsDraft: true. Publishing runs asynchronously per platform, so the response ({ postId, queuedPlatforms, skippedPlatforms, isScheduled, scheduledAt }) is not the outcome; read adaptlypost_post_results, where each platform succeeds or fails on its own. skippedPlatforms lists each platform AdaptlyPost left out of the post as { platform, reason }: when it is not empty, tell the user which platforms were skipped and why, and ask before posting again. Every account must be connected: an account whose status in adaptlypost_accounts is unauthorized makes AdaptlyPost refuse the whole post with 400, so the plugin refuses it before the approval prompt. Call adaptlypost_accounts first: each platform in platforms needs its connection-id array (linkedinConnectionIds, pageIds for Facebook, and so on), one account per platform. TikTok needs tiktokConfigs with privacyLevel. For Pinterest, pass the board the user named as boardName in pinterestConfigs, or a boardId from adaptlypost_list_pinterest_boards, never both; with neither the pin goes to a public board named AdaptlyPost. To pin into a section of that board, pass the section the user named as boardSectionName, or its boardSectionId. To add a YouTube video to a playlist, pass a playlist id from adaptlypost_list_youtube_playlists as youtubeConfigs[].playlistId. Reddit (REDDIT) needs redditConfigs with a subreddit from adaptlypost_list_reddit_subreddits and a title, plus a flairId when the subreddit requires one. To put the post in a posting queue, pass a queue id from adaptlypost_list_posting_queues as queueId with mode SCHEDULE and no scheduledAt; it takes the queue's next free time. For a place the user posts to by hand, put the manual channel in manualChannelIds with MANUAL in platforms, or list connected accounts in publishManuallyAccountIds; AdaptlyPost publishes nothing for those, and at the post time they wait as AWAITING_MANUAL until adaptlypost_mark_manual_post_posted. To file the post under labels, pass ids from adaptlypost_list_labels as labelIds. For a LinkedIn document (PDF, slides or Word file) use contentType DOCUMENT with that one file in mediaUrls and only LINKEDIN in platforms. Google Business Profile (GOOGLE_BUSINESS) takes TEXT or IMAGE with one JPEG or PNG up to 5 MB and text up to 1500 characters; set an event, offer or button with googleBusinessConfigs. Tumblr (TUMBLR) takes tags, a title and a source link through tumblrConfigs. WordPress (WORDPRESS) publishes the text as a blog post; set the title, excerpt, categories (ids from adaptlypost_list_wordpress_categories) and tags with wordpressConfigs. Telegram (TELEGRAM) takes TEXT, IMAGE, VIDEO or CAROUSEL with text up to 4096 characters, up to 10 images (JPEG, PNG or WebP, 10 MB each) or one MP4 or MOV video up to 50 MB; a caption over 1024 characters goes out as its own message after the media, and a video takes an image or a frame as its thumbnail through platformThumbnails. When the media does not fit one platform (a video too long for TikTok, more images than X takes), give that platform its own through platformMedia. For Instagram audio on a Reel, find an audioId with adaptlypost_search_instagram_audio. On LinkedIn, mention a company page in the text with @[Page Name](urn:li:organization:<id>); get that mention from adaptlypost_resolve_linkedin_organization with the page URL or vanity name. To reshare a LinkedIn post use linkedinConfigs[].reshareOf; to quote one of the X account's own posts use twitterConfigs[].quoteOf. The approval prompt also shows each platform's own media from platformMedia, first comments, thread replies with their image counts, LinkedIn reshares, X quotes, YouTube tags, playlists and early uploads with scheduleOnYouTube, TikTok interaction settings, Instagram collaborators, user tags, audio and story sharing, Google Business Profile topics and buttons, the Pinterest board and section, Threads topics, Reddit subreddits, titles and flairs, Tumblr and WordPress titles, categories and tags, the posting queue, accounts the user posts to by hand, first comment images, and kept X links. mediaUrls must come from adaptlypost_upload_media, or the call fails with 'Media file(s) not found in storage'. Vary the caption per platform with platformTexts when posting widely: identical text across many accounts is what spam classifiers look for. To repeat the post (every Monday, daily, monthly, yearly), add recurrence with mode SCHEDULE; the response then carries recurringPostId, and postId is the first post. A recurring post cannot be a draft or include TikTok, and only the create call takes recurrence.",
       parameters: PostParameters,
       async execute(toolCallId, params, signal) {
         const post = params as Record<string, unknown> & { mode: string };
@@ -1218,7 +1374,7 @@ export default definePluginEntry({
       name: "adaptlypost_validate_post",
       label: "AdaptlyPost: check a post without creating it",
       description:
-        "Dry-run a post: takes exactly the parameters of adaptlypost_create_post and runs every check the create call runs, plus the ones that usually fail only at publish time (TikTok creator limits and video length, the YouTube upload quota, expired Instagram and Threads tokens, Mastodon attachment limits, Pinterest boards, X credits on lifetime deals). Nothing is created, uploaded or published, so it needs no approval, and any key that can draft may call it. Returns { valid, outcome, scheduledAt, requiredPermissions, issues, accounts, notChecked }. valid is false when any issue has severity ERROR, which means adaptlypost_create_post would refuse the post. outcome is what the create call would do: PUBLISH_NOW, SCHEDULED or DRAFT. accounts has one row per selected account with platform, connectionId, accountName, status (READY, WARNING or BLOCKED) and its issues; issues holds problems with the post as a whole. Each issue is { code, severity, message, platform, connectionId }: show the user message, and treat a code you do not know as opaque. notChecked lists what only the platform can decide at publish time, so mention it in one line: a valid report is not a guarantee. Call it after the user approved a post with video, TikTok, YouTube, Pinterest or X, or several accounts, then fix every ERROR with the user before calling adaptlypost_create_post with the same parameters. It is never required: adaptlypost_create_post runs the same checks and refuses a bad post with 400 post_validation_failed and the same issues.",
+        "Dry-run a post: takes exactly the parameters of adaptlypost_create_post and runs every check the create call runs, plus the ones that usually fail only at publish time (TikTok creator limits and video length, the YouTube upload quota, expired Instagram and Threads tokens, Mastodon attachment limits, Pinterest boards, X credits, posting queues). Nothing is created, uploaded or published, so it needs no approval, and any key that can draft may call it. Returns { valid, outcome, scheduledAt, requiredPermissions, issues, accounts, notChecked }. valid is false when any issue has severity ERROR, which means adaptlypost_create_post would refuse the post. outcome is what the create call would do: PUBLISH_NOW, SCHEDULED or DRAFT. accounts has one row per selected account with platform, connectionId, accountName, status (READY, WARNING or BLOCKED) and its issues; issues holds problems with the post as a whole. Each issue is { code, severity, message, platform, connectionId }: show the user message, and treat a code you do not know as opaque. notChecked lists what only the platform can decide at publish time, so mention it in one line: a valid report is not a guarantee. Call it after the user approved a post with video, TikTok, YouTube, Pinterest or X, or several accounts, then fix every ERROR with the user before calling adaptlypost_create_post with the same parameters. It is never required: adaptlypost_create_post runs the same checks and refuses a bad post with 400 post_validation_failed and the same issues.",
       parameters: PostParameters,
       async execute(_toolCallId, params, signal) {
         const body = buildPostBody(params as Record<string, unknown>);
@@ -1283,7 +1439,7 @@ export default definePluginEntry({
       name: "adaptlypost_post_results",
       label: "AdaptlyPost: per-platform results",
       description:
-        "Get one post's per-platform publishing outcomes: { postId, status, results[] } where each result has platformId, platform, accountName, status (PENDING, PUBLISHING, PUBLISHED, or FAILED), platformPostId, errorMessage, and publishedAt. Each platform reports separately, so read every row rather than treating a post as one pass or fail. Call this after adaptlypost_create_post or adaptlypost_retry_failed, since publishing is asynchronous and their responses only confirm queueing; poll until no row is PENDING or PUBLISHING. Take platformId from FAILED rows for adaptlypost_retry_failed. A platform restriction is that platform's decision about the account and retrying will not clear it; a dead token or rejected media will.",
+        "Get one post's per-platform publishing outcomes: { postId, status, results[] } where each result has platformId, platform, accountName, status (PENDING, PUBLISHING, AWAITING_MANUAL, PUBLISHED, or FAILED), platformPostId, errorMessage, publishManually (true for a manual channel or an account the user posts to by hand) and publishedAt. Each platform reports separately, so read every row rather than treating a post as one pass or fail. Call this after adaptlypost_create_post or adaptlypost_retry_failed, since publishing is asynchronous and their responses only confirm queueing; poll until no row is PENDING or PUBLISHING (AWAITING_MANUAL rows wait for the user). An AWAITING_MANUAL row waits for the user to post it by hand; once they say they have, pass its platformId to adaptlypost_mark_manual_post_posted. Take platformId from FAILED rows for adaptlypost_retry_failed. A platform restriction is that platform's decision about the account and retrying will not clear it; a dead token or rejected media will.",
       parameters: Type.Object({
         post_id: Type.String({
           description: "Post id from adaptlypost_create_post or adaptlypost_list_posts.",
@@ -1293,6 +1449,61 @@ export default definePluginEntry({
         const { post_id: postId } = params as { post_id: string };
         return jsonResult(
           await callApi(cfg(), "GET", `/social-posts/${encodeURIComponent(postId)}/results`, { signal }),
+        );
+      },
+    });
+
+    api.registerTool({
+      name: "adaptlypost_mark_manual_post_posted",
+      label: "AdaptlyPost: mark a manual post as posted",
+      description:
+        "Mark one platform entry of a post as posted after the user published it by hand: a manual channel, or an account in publishManuallyAccountIds. The entry must be AWAITING_MANUAL; it becomes PUBLISHED with the optional post_url as its link, and the post status settles. AdaptlyPost publishes nothing, so it needs no approval, but call it only when the user says they posted it, never on your own, and ask for the live post's link to pass as post_url. Take platform_id from adaptlypost_post_results. Needs a key that can publish (posts.publish), plus posts.others when another member created the post. Fails with 404 manual_post_not_found when the post has no entry with that id (check the ids), 400 manual_post_not_awaiting when the entry is not waiting to be posted by hand (already marked, nothing to do) and 400 manual_post_url_refused when post_url is not a public web address (ask for a valid link); a post in another workspace answers 404. Returns the post record.",
+      parameters: Type.Object({
+        post_id: Type.String({ description: "Post id from adaptlypost_list_posts or adaptlypost_create_post." }),
+        platform_id: Type.String({
+          description: "The platformId of the AWAITING_MANUAL row from adaptlypost_post_results.",
+        }),
+        post_url: Type.Optional(
+          Type.String({
+            maxLength: 2048,
+            description: "The public http or https link of the live post, shown as the entry's postUrl. Leave it out when there is none.",
+          }),
+        ),
+      }),
+      async execute(_toolCallId, params, signal) {
+        const { post_id: postId, platform_id: platformId, post_url: postUrl } = params as {
+          post_id: string;
+          platform_id: string;
+          post_url?: string;
+        };
+        return jsonResult(
+          await callApi(
+            cfg(),
+            "POST",
+            `/social-posts/${encodeURIComponent(postId)}/platforms/${encodeURIComponent(platformId)}/mark-posted`,
+            { body: postUrl ? { postUrl } : {}, signal },
+          ),
+        );
+      },
+    });
+
+    api.registerTool({
+      name: "adaptlypost_list_posting_queues",
+      label: "AdaptlyPost: list posting queues",
+      description:
+        "List the posting queues of the token's workspace, oldest first. A posting queue is a set of weekly posting times; a post sent with its id as queueId takes the queue's next free time instead of a scheduledAt. Returns { postingQueues } with id, createdAt, name, timezone (the IANA zone the times are read in), status (ACTIVE, or PAUSED, which holds every queued post until the queue is resumed in the app), slots (each { weekday, minuteOfDay }, minutes after midnight, so 540 is 09:00), queuedPostCount and upcomingSlots (the next times, earliest first, whether or not a post holds them). When the user says to add a post to their queue, or to the next free slot, match the queue by name and pass its id as queueId in adaptlypost_create_post with mode SCHEDULE, with queuePosition FIRST only when they want it at the front. Queues are created and edited in the AdaptlyPost app only; a workspace has at most 20. Needs posts.read. Nothing is posted.",
+      parameters: Type.Object({
+        upcomingSlotsLimit: Type.Optional(
+          Type.Integer({
+            minimum: 0,
+            maximum: 200,
+            description: "How many upcoming times to list per queue, 0 to 200 (default 14).",
+          }),
+        ),
+      }),
+      async execute(_toolCallId, params, signal) {
+        return jsonResult(
+          await callApi(cfg(), "GET", "/posting-queues", { query: params as Record<string, unknown>, signal }),
         );
       },
     });
@@ -1460,7 +1671,7 @@ export default definePluginEntry({
       name: "adaptlypost_analytics_overview",
       label: "AdaptlyPost: analytics overview",
       description:
-        "Workspace-wide performance for a date window: views, likes, comments, shares, followers, posts published, average views per post and engagement rate, each as { value, previousValue, deltaPercent } against the window of the same length just before it. Use it for 'how did we do this month' and follower questions. partialMetrics names metrics some selected platform cannot report; a metric no platform reports is null, so say so rather than reporting zero. Connecting an account imports its posts from the last 180 days, and numbers refresh every few hours (lastSyncedAt says when). Google Business Profile reports only how often the location was seen (impressions); Mastodon, Telegram, Tumblr and WordPress have no analytics. accountActivityConnectionIds lists accounts (LinkedIn personal profiles, Google Business Profile locations) counted by their account-wide activity on each day of the window instead of the lifetime totals of posts published in it; they have no rows in adaptlypost_post_analytics. Not for delivery status: adaptlypost_post_results answers 'did it publish', this answers 'how did it do'.",
+        "Workspace-wide performance for a date window: views, likes, comments, shares, followers, posts published, average views per post and engagement rate, each as { value, previousValue, deltaPercent } against the window of the same length just before it. Use it for 'how did we do this month' and follower questions. partialMetrics names metrics some selected platform cannot report; a metric no platform reports is null, so say so rather than reporting zero. Connecting an account imports its posts from the last 180 days, and numbers refresh every few hours (lastSyncedAt says when). Google Business Profile reports only how often the location was seen (impressions); Mastodon, Telegram, Tumblr, WordPress and Reddit have no analytics. accountActivityConnectionIds lists accounts (LinkedIn personal profiles, Google Business Profile locations) counted by their account-wide activity on each day of the window instead of the lifetime totals of posts published in it; they have no rows in adaptlypost_post_analytics. Not for delivery status: adaptlypost_post_results answers 'did it publish', this answers 'how did it do'.",
       parameters: Type.Object(AnalyticsRangeFields),
       async execute(_toolCallId, params, signal) {
         return jsonResult(

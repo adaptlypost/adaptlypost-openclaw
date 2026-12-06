@@ -2,8 +2,9 @@
 
 Schedule and publish social posts to LinkedIn, X, Instagram, Facebook, TikTok,
 YouTube, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile,
-Telegram, Tumblr and WordPress, from inside OpenClaw. Read and answer the
-comments, mentions, direct messages and Google reviews those accounts get.
+Telegram, Tumblr, WordPress and Reddit, from inside OpenClaw. Fill posting
+queues, plan posts you publish by hand, and read and answer the comments,
+mentions, direct messages and Google reviews those accounts get.
 
 ## Install
 
@@ -84,6 +85,14 @@ for approval. The prompt names the series, its schedule, its accounts and its
 text. A token whose role cannot change a scheduled series, or cannot unschedule
 a scheduled post (Contributor and Viewer), is refused before the prompt.
 
+Removing an account and moving one to another workspace stop for approval too.
+For a move, the plugin reads the move preview first, and the prompt names the
+account, the workspace it leaves, the target workspace, and how many draft and
+scheduled posts move whole or are split. An API key can only read its own
+workspace, so the target is named by id and the prompt says so. A token without
+`accounts.manage`, an unknown account and a target outside the organization are
+refused before the prompt. Previewing a move needs no approval.
+
 Team changes that remove someone or something, or let someone in, stop for
 approval as well: deleting a workspace, removing a member from the workspace,
 removing someone from the organization, sending an invitation and revoking one.
@@ -104,8 +113,9 @@ or URL, each account by name, the timing, each platform's visibility and title,
 and every caption including per-platform overrides. It also lists each first
 comment, each thread reply with its image count, Instagram collaborators, tagged accounts, audio and story sharing,
 Facebook story sharing and text backgrounds, the Google Business Profile topic, event, offer
-and button, each platform's own media, per-platform thumbnails and image shapes, and X links that stay
-clickable. OpenClaw caps a prompt at
+and button, the Reddit subreddit, title and flair, the posting queue, the
+accounts you post to by hand, first comment images, each platform's own media,
+per-platform thumbnails and image shapes, and X links that stay clickable. OpenClaw caps a prompt at
 512 characters. When a call doesn't fit, the plugin refuses it instead of
 cutting anything, and tells the agent to save a draft or split the call. The
 prompt offers "allow once" and "deny", never "always". The plugin ties each approval
@@ -143,8 +153,11 @@ OpenClaw's plugin permission requests docs.
 | `adaptlypost_accounts` | List connected accounts and their connection ids, with `status` (`active` or `unauthorized`). Call this first. |
 | `adaptlypost_check_account` | Ask Facebook right now whether a page's token still works and return its fresh status. Use after the user reconnects a page. |
 | `adaptlypost_remove_account` | Disconnect an account from the workspace, unauthorized ones included. Admin keys only. Needs approval. |
+| `adaptlypost_preview_account_move` | Check whether an account can move to another workspace of the organization and count the posts that would move or split. Changes nothing. |
+| `adaptlypost_move_account` | Move an account, with its analytics, inbox, drafts and scheduled posts, to another workspace. Admin keys of an organization owner or admin only. Needs approval. |
 | `adaptlypost_search_instagram_audio` | Search Instagram music and original sounds, or list trending audio, for a Reel. |
 | `adaptlypost_list_pinterest_boards` | List the boards a Pinterest account can pin to, secret boards included. |
+| `adaptlypost_list_reddit_subreddits` | List the subreddits a Reddit account can post to, with the media each allows and its flairs, to pass as `redditConfigs[].subreddit` and `flairId`. |
 | `adaptlypost_list_youtube_playlists` | List the playlists of a YouTube channel, private and unlisted ones included, to pass an `id` as `youtubeConfigs[].playlistId`. |
 | `adaptlypost_list_labels` | List the labels of the workspace, sorted by name, to pass their ids as `labelIds`. |
 | `adaptlypost_create_label` | Create a label with a name and a hex color. Labels never reach a platform, so it needs no approval. |
@@ -155,6 +168,8 @@ OpenClaw's plugin permission requests docs.
 | `adaptlypost_validate_post` | Check a post without creating it. Takes the same parameters as `adaptlypost_create_post` and returns each account's status, the issues to fix and what only the platform can decide. Needs no approval. |
 | `adaptlypost_list_posts` | List posts, including scheduled and draft, filtered by status, platform, label or date. |
 | `adaptlypost_post_results` | Read the per-platform result for one post. |
+| `adaptlypost_mark_manual_post_posted` | Mark an `AWAITING_MANUAL` entry as posted once you published it by hand, with its link. |
+| `adaptlypost_list_posting_queues` | List the posting queues with their weekly times and next slots, to pass an `id` as `queueId`. |
 | `adaptlypost_set_post_labels` | Replace the labels of one post in any status, published ones included. Labels never reach a platform, so it needs no approval. |
 | `adaptlypost_retry_failed` | Retry only the platforms that failed. Needs approval. |
 | `adaptlypost_unschedule_post` | Take a scheduled post off the calendar and keep it as an undated draft. Needs approval. |
@@ -210,7 +225,7 @@ Team tools:
 Creating or deleting a workspace and removing someone from the organization
 also need the key's creator to be an organization owner or admin.
 
-Fifty-six tools, fewer than the MCP server exposes. Post editing, deletion,
+Sixty-one tools, fewer than the MCP server exposes. Post editing, deletion,
 draft publishing, bulk scheduling and the finer analytics cuts (timeseries,
 per-platform breakdown, sync control) stay out. Those live in the
 [MCP server](https://github.com/TarasShyn/adaptlypost-mcp) and the REST API.
@@ -262,6 +277,32 @@ its own message after the media, and a video takes an image or a frame as its
 thumbnail through `platformThumbnails`. A Telegram chat is connected in the AdaptlyPost app, on
 the Connectors page, not through the plugin.
 
+Reddit accounts go in `redditConnectionIds`, and each one needs a
+`redditConfigs` entry with a `subreddit` (no `r/`) and a `title` of up to 300
+characters; the post text becomes the body. List the subreddits with
+`adaptlypost_list_reddit_subreddits` and ask which one to post in unless the
+user named it. When the subreddit has `isFlairRequired: true`, pass one of its
+flair ids as `flairId`, or Reddit refuses the post. `link` and `nsfw` are
+optional. Reddit takes text up to 30000 characters, up to 10 images or one
+video, and has no first comments, threads or analytics.
+
+A posting queue is a set of weekly posting times the user sets up in the
+AdaptlyPost app. To add a post to one, find its id with
+`adaptlypost_list_posting_queues` and pass it as `queueId` with mode SCHEDULE
+and no `scheduledAt`: the post takes the queue's next free time for its
+accounts. `queuePosition: FIRST` puts it at the front and moves the queued
+posts one time later each. A recurring post or a draft does not go into a
+queue. The approval prompt names the queue.
+
+A manual channel (platform `MANUAL` in `adaptlypost_accounts`, such as a
+Substack) is a place you post to by hand. Put its id in `manualChannelIds`
+with `MANUAL` in `platforms`, or list connected accounts you want to post to
+yourself in `publishManuallyAccountIds`. AdaptlyPost publishes nothing for
+those: at the post time they turn `AWAITING_MANUAL`, you get a reminder, and
+the `post.manual_due` webhook fires. Once you have posted it, the agent calls
+`adaptlypost_mark_manual_post_posted` with the `platformId` from
+`adaptlypost_post_results` and the live link.
+
 Tumblr blogs go in `tumblrConnectionIds`, and `tumblrConfigs` adds tags, a
 title and a source link. WordPress sites go in `wordpressConnectionIds`: the
 text becomes the body of a published blog post, the first image is the
@@ -276,8 +317,12 @@ failed comment never fails the post. An entry's optional `delayMinutes` (0 to
 10080, 7 days) posts the comment within about a minute of that many minutes
 after the platform publishes; omitted or 0 means no delay. Once
 the post is published the delay cannot be changed, and deleting the post
-cancels a comment that has not gone out yet. The approval prompt shows the
-delay when one is set.
+cancels a comment that has not gone out yet. `mediaUrls` attaches images from
+`adaptlypost_upload_media`: up to 4 on X, Threads, Bluesky and Mastodon, 1 on
+Facebook and LinkedIn; Instagram and YouTube comments take text only. A Threads
+account connected before 2026-11-28 needs one reconnect before its first
+comments and thread replies go out. The approval prompt shows the delay and
+the images when they are set.
 
 `linkedinConfigs[].reshareOf` reshares a LinkedIn post from the account, and
 `twitterConfigs[].quoteOf` quotes one of the X account's own posts, each with
@@ -360,7 +405,7 @@ not clear it. A dead token or rejected media will.
 Analytics cover Facebook, Instagram, Threads, TikTok, Pinterest, Bluesky,
 YouTube, X, LinkedIn and Google Business Profile. Google Business Profile
 reports how often the location was seen, with no numbers per post. Mastodon,
-Telegram, Tumblr and WordPress have no analytics, so they come back empty. Connecting an account
+Telegram, Tumblr, WordPress and Reddit have no analytics, so they come back empty. Connecting an account
 imports its posts from the last 180 days, and analytics are kept from then on
 while it stays connected. A `null` metric means
 the platform does not report it, which is not the same as zero. LinkedIn

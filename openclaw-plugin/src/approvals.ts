@@ -20,6 +20,7 @@ export const PAUSE_RECURRING_TOOL = "adaptlypost_pause_recurring_post";
 export const RESUME_RECURRING_TOOL = "adaptlypost_resume_recurring_post";
 export const DELETE_RECURRING_TOOL = "adaptlypost_delete_recurring_post";
 export const REMOVE_ACCOUNT_TOOL = "adaptlypost_remove_account";
+export const MOVE_ACCOUNT_TOOL = "adaptlypost_move_account";
 export const REPLY_INBOX_COMMENT_TOOL = "adaptlypost_reply_inbox_comment";
 export const HIDE_INBOX_COMMENT_TOOL = "adaptlypost_hide_inbox_comment";
 export const UNHIDE_INBOX_COMMENT_TOOL = "adaptlypost_unhide_inbox_comment";
@@ -42,6 +43,7 @@ export const GATED_TOOLS = [
   RESUME_RECURRING_TOOL,
   DELETE_RECURRING_TOOL,
   REMOVE_ACCOUNT_TOOL,
+  MOVE_ACCOUNT_TOOL,
   REPLY_INBOX_COMMENT_TOOL,
   HIDE_INBOX_COMMENT_TOOL,
   UNHIDE_INBOX_COMMENT_TOOL,
@@ -134,6 +136,8 @@ const PLATFORM_LABELS: Record<string, string> = {
   TELEGRAM: "Telegram",
   TUMBLR: "Tumblr",
   WORDPRESS: "WordPress",
+  REDDIT: "Reddit",
+  MANUAL: "Manual channel",
 };
 
 const CONNECTION_FIELDS: Record<string, string> = {
@@ -151,6 +155,8 @@ const CONNECTION_FIELDS: Record<string, string> = {
   TELEGRAM: "telegramConnectionIds",
   TUMBLR: "tumblrConnectionIds",
   WORDPRESS: "wordpressConnectionIds",
+  REDDIT: "redditConnectionIds",
+  MANUAL: "manualChannelIds",
 };
 
 type Account = {
@@ -280,22 +286,46 @@ function requireValidRecurrence(mode: PostMode | undefined, params: Record<strin
   }
 }
 
+function withoutQueue(body: Record<string, unknown>): Record<string, unknown> {
+  const copy = { ...body };
+  delete copy.queueId;
+  delete copy.queuePosition;
+  return copy;
+}
+
 export function buildPostBody(params: Record<string, unknown>): Record<string, unknown> {
   const { mode, scheduledAt, ...rest } = params as { mode?: PostMode; scheduledAt?: unknown } & Record<
     string,
     unknown
   >;
   requireValidRecurrence(mode, params);
+  const queued = rest.queueId !== undefined;
+  if (queued && !nonEmpty(rest.queueId)) {
+    throw new Error("queueId is empty. Pass a queue id from adaptlypost_list_posting_queues, or leave queueId out.");
+  }
 
   switch (mode) {
-    case "DRAFT":
-      if (scheduledAt === undefined) return { ...rest, saveAsDraft: true };
+    case "DRAFT": {
+      const draft = withoutQueue(rest);
+      if (scheduledAt === undefined) return { ...draft, saveAsDraft: true };
       if (!nonEmpty(scheduledAt) || Number.isNaN(Date.parse(scheduledAt))) {
         throw new Error(`scheduledAt "${String(scheduledAt)}" is not a valid ISO 8601 instant.`);
       }
-      return { ...rest, scheduledAt, saveAsDraft: true };
+      return { ...draft, scheduledAt, saveAsDraft: true };
+    }
     case "SCHEDULE": {
-      if (!nonEmpty(scheduledAt)) throw new Error("mode SCHEDULE needs scheduledAt as an ISO 8601 instant.");
+      if (queued) {
+        if (params.recurrence !== undefined) {
+          throw new Error("A recurring post cannot go into a posting queue. Drop queueId, or drop recurrence.");
+        }
+        if (scheduledAt !== undefined) {
+          throw new Error("Send queueId or scheduledAt, not both: the posting queue picks the time.");
+        }
+        return rest;
+      }
+      if (!nonEmpty(scheduledAt)) {
+        throw new Error("mode SCHEDULE needs scheduledAt as an ISO 8601 instant, or a queueId from adaptlypost_list_posting_queues.");
+      }
       const at = Date.parse(scheduledAt);
       if (Number.isNaN(at)) throw new Error(`scheduledAt "${scheduledAt}" is not a valid ISO 8601 instant.`);
       if (at <= Date.now()) {
@@ -308,6 +338,9 @@ export function buildPostBody(params: Record<string, unknown>): Record<string, u
     case "PUBLISH_NOW":
       if (scheduledAt !== undefined) {
         throw new Error("mode PUBLISH_NOW cannot carry scheduledAt. Drop it, or use mode SCHEDULE.");
+      }
+      if (queued) {
+        throw new Error("queueId needs mode SCHEDULE: a queued post goes out at the queue's next free time, not now.");
       }
       return rest;
     default:
@@ -452,6 +485,17 @@ function wordpressLine(entry: ConfigEntry): string | undefined {
   return parts.length ? `WordPress: ${parts.join(", ")}` : undefined;
 }
 
+function redditLine(entry: ConfigEntry): string {
+  const parts = [
+    nonEmpty(entry.subreddit) ? `r/${entry.subreddit}` : "no subreddit",
+    nonEmpty(entry.title) ? `title "${entry.title}"` : "no title",
+    nonEmpty(entry.flairId) ? `flair ${entry.flairId}` : undefined,
+    nonEmpty(entry.link) ? `link ${entry.link}` : undefined,
+    entry.nsfw === true ? "marked NSFW" : undefined,
+  ].filter(nonEmpty);
+  return `Reddit: ${parts.join(", ")}`;
+}
+
 const DEFAULT_PINTEREST_BOARD = 'public "AdaptlyPost" board that is created if missing';
 
 function pinterestLines(params: Record<string, unknown>): string[] {
@@ -496,6 +540,7 @@ function settingLines(params: Record<string, unknown>): string[] {
     const line = wordpressLine(entry);
     if (line) lines.push(line);
   }
+  for (const entry of configEntries(params, "redditConfigs")) lines.push(redditLine(entry));
   for (const entry of configEntries(params, "linkedinConfigs")) {
     if (nonEmpty(entry.documentTitle)) lines.push(`LinkedIn: document title "${entry.documentTitle}"`);
     if (nonEmpty(entry.reshareOf)) lines.push(`LinkedIn: reshares ${entry.reshareOf} with the text as commentary`);
@@ -510,7 +555,7 @@ function settingLines(params: Record<string, unknown>): string[] {
   }
   lines.push(...pinterestLines(params));
   if (params.twitterKeepLinks === true && stringArray(params.platforms).includes("TWITTER")) {
-    lines.push("X: links stay clickable, costing 20 credits instead of 2");
+    lines.push("X: links stay clickable; each X post or reply that keeps a link costs 20 credits");
   }
   for (const entry of configEntries(params, "platformAspectRatios")) {
     lines.push(`${platformLabel(entry.platform)} images: ${String(entry.aspectRatio)}, ${entry.fit === "PAD" ? "padded" : "cropped"}`);
@@ -538,10 +583,15 @@ function firstCommentDelay(minutes: unknown): string {
     : "";
 }
 
+function firstCommentImages(mediaUrls: unknown): string {
+  const images = stringArray(mediaUrls).map(fileName);
+  return images.length ? `, ${images.length === 1 ? "image" : "images"} ${images.join(", ")}` : "";
+}
+
 function firstCommentLines(params: Record<string, unknown>): string[] {
   return configEntries(params, "firstComments").map(
     (entry) =>
-      `${platformLabel(entry.platform)} first comment: "${String(entry.text ?? "")}"${firstCommentDelay(entry.delayMinutes)}`,
+      `${platformLabel(entry.platform)} first comment: "${String(entry.text ?? "")}"${firstCommentImages(entry.mediaUrls)}${firstCommentDelay(entry.delayMinutes)}`,
   );
 }
 
@@ -612,16 +662,61 @@ function withFirstWeekday(recurrence: Recurrence, scheduledAt: string, timezone:
   return first && !weekdays.includes(first) ? { ...recurrence, weekdays: [...weekdays, first] } : recurrence;
 }
 
+type PostingQueueRecord = {
+  id: string;
+  name?: string;
+  timezone?: string;
+  status?: string;
+  slots?: unknown[];
+  queuedPostCount?: number;
+  upcomingSlots?: string[];
+};
+
+async function fetchPostingQueue(cfg: PluginConfig, queueId: string): Promise<PostingQueueRecord> {
+  const { postingQueues = [] } = (await callApi(cfg, "GET", "/posting-queues", {
+    query: { upcomingSlotsLimit: 1 },
+    signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+  }).catch((error: unknown) => {
+    throw lookupFailed("the posting queues", error);
+  })) as { postingQueues?: PostingQueueRecord[] };
+  const queue = postingQueues.find((candidate) => candidate.id === queueId);
+  if (!queue) {
+    throw new Error(
+      `No posting queue with id ${queueId} is in this workspace, so AdaptlyPost would refuse with 404 posting_queue_not_found. Nothing was scheduled. Call adaptlypost_list_posting_queues for current ids.`,
+    );
+  }
+  if (Array.isArray(queue.slots) && queue.slots.length === 0) {
+    throw new Error(
+      `The posting queue "${String(queue.name ?? queueId)}" has no posting times, so AdaptlyPost would refuse with 400 posting_queue_has_no_slots. Nothing was scheduled. Ask the user to add posting times to it in the AdaptlyPost app.`,
+    );
+  }
+  return queue;
+}
+
+function queueTiming(queue: PostingQueueRecord, first: boolean): string {
+  const name = `posting queue "${String(queue.name ?? queue.id)}"${nonEmpty(queue.timezone) ? ` (${queue.timezone})` : ""}`;
+  const queued = typeof queue.queuedPostCount === "number" ? queue.queuedPostCount : undefined;
+  const placement = first
+    ? `Goes to the front of ${name}, at ${queue.upcomingSlots?.[0] ?? "its first time"}${queued ? `; the ${counted(queued, "queued post moves", "queued posts each move")} one time later` : ""}.`
+    : `Goes into ${name} at its next free time for these accounts${queued !== undefined ? ` (${counted(queued, "post", "posts")} already queued)` : ""}.`;
+  return queue.status === "PAUSED"
+    ? `${placement} The queue is paused, so nothing goes out until the user resumes it in the app.`
+    : placement;
+}
+
 async function describePost(cfg: PluginConfig, params: Record<string, unknown>): Promise<ApprovalRequest | undefined> {
   const body = buildPostBody(params);
   if (params.mode === "DRAFT") return undefined;
 
   const platforms = stringArray(params.platforms);
-  const [labels, me] = await Promise.all([
+  const [labels, me, queue] = await Promise.all([
     fetchAccountLabels(cfg),
     keyCapabilities(cfg, AbortSignal.timeout(LOOKUP_TIMEOUT_MS)),
+    nonEmpty(params.queueId) ? fetchPostingQueue(cfg, params.queueId) : Promise.resolve(undefined),
   ]);
   const disconnected: string[] = [];
+  const publishManually = new Set(stringArray(params.publishManuallyAccountIds));
+  const byHand: string[] = [];
   const targets = platforms.flatMap((platform) =>
     stringArray(params[CONNECTION_FIELDS[platform] ?? ""]).map((id) => {
       const label = labels.get(id);
@@ -632,6 +727,7 @@ async function describePost(cfg: PluginConfig, params: Record<string, unknown>):
       }
       const target = `${PLATFORM_LABELS[platform] ?? platform} ${label.name}`;
       if (label.unauthorized) disconnected.push(target);
+      if (platform === "MANUAL" || publishManually.has(id)) byHand.push(target);
       return target;
     }),
   );
@@ -658,13 +754,18 @@ async function describePost(cfg: PluginConfig, params: Record<string, unknown>):
   const altTextCount = stringArray(params.mediaAltTexts).filter((altText) => altText.trim()).length;
   const timing = publishNow
     ? "Publishes immediately and cannot be recalled."
-    : `${recurrence ? "First post" : "Scheduled for"} ${String(body.scheduledAt)}${nonEmpty(params.timezone) ? ` (${params.timezone})` : ""}.`;
+    : queue
+      ? queueTiming(queue, params.queuePosition === "FIRST")
+      : `${recurrence ? "First post" : "Scheduled for"} ${String(body.scheduledAt)}${nonEmpty(params.timezone) ? ` (${params.timezone})` : ""}.`;
   const lines = [
     refused && me
       ? `AdaptlyPost will refuse to ${refused}. ${roleHolder(me)} cannot ${refused}. Approve to save the post below as a draft for a workspace member to ${refused}; deny to do nothing.`
       : timing,
     ...(recurrence ? [describeRecurrence(withFirstWeekday(recurrence, String(body.scheduledAt), nonEmpty(params.timezone) ? params.timezone : "UTC"))] : []),
     `Accounts: ${targets.join(", ")}`,
+    ...(byHand.length
+      ? [`Posted by hand (AdaptlyPost only sends a reminder): ${byHand.join(", ")}`]
+      : []),
     ...settingLines(params),
     ...(media.length ? [`Media: ${media.join(", ")}`] : []),
     ...(altTextCount ? [`Alt text on ${altTextCount} of ${media.length} images`] : []),
@@ -753,12 +854,16 @@ function platformEntryLines(entry: PostPlatform, fallbackText: string | undefine
     entry.twitterKeepLinks === true ? "links stay clickable" : undefined,
     nonEmpty(entry.twitterQuoteOf) ? `quotes ${entry.twitterQuoteOf}` : undefined,
     nonEmpty(entry.linkedinReshareOf) ? `reshares ${entry.linkedinReshareOf}` : undefined,
+    nonEmpty(entry.redditSubreddit) ? `r/${entry.redditSubreddit}` : undefined,
+    nonEmpty(entry.redditFlairId) ? `flair ${entry.redditFlairId}` : undefined,
+    entry.redditNsfw === true ? "marked NSFW" : undefined,
   ].filter(nonEmpty);
   const titles = [
     entry.tiktokTitle,
     entry.youtubeVideoTitle,
     entry.facebookVideoTitle,
     entry.pinterestTitle,
+    entry.redditTitle,
     entry.googleBusinessEventTitle,
   ].filter(nonEmpty);
   const media = stringArray(entry.mediaUrls).map(fileName);
@@ -767,10 +872,13 @@ function platformEntryLines(entry: PostPlatform, fallbackText: string | undefine
     `${label} ${String(entry.accountName ?? entry.id)}${settings.length ? ` (${settings.join(", ")})` : ""}`,
     ...titles.map((title) => `  Title: "${title}"`),
     ...(nonEmpty(entry.pinterestLink) ? [`  Link: ${entry.pinterestLink}`] : []),
+    ...(nonEmpty(entry.redditLink) ? [`  Link: ${entry.redditLink}`] : []),
     ...(media.length ? [`  Media: ${media.join(", ")}`] : []),
     `  Text: ${nonEmpty(text) ? `"${text}"` : "(none)"}`,
     ...(nonEmpty(entry.firstComment)
-      ? [`  First comment: "${entry.firstComment}"${firstCommentDelay(entry.firstCommentDelayMinutes)}`]
+      ? [
+          `  First comment: "${entry.firstComment}"${firstCommentImages(entry.firstCommentMediaUrls)}${firstCommentDelay(entry.firstCommentDelayMinutes)}`,
+        ]
       : []),
     ...threadLines("  Thread", entry.threadReplies, entry.threadReplyMediaUrls, "    "),
   ];
@@ -1026,6 +1134,72 @@ async function describeAccountRemoval(cfg: PluginConfig, params: Record<string, 
     description: lines.join("\n").slice(0, DESCRIPTION_LIMIT),
     severity: "critical",
     scope: { kind: "external-post", target: platform, visibility: "restricted" },
+  };
+}
+
+type MovePreview = {
+  id: string;
+  platform: string;
+  displayName?: string;
+  workspaceId?: string;
+  movingPostCount?: number;
+  splittingPostCount?: number;
+};
+
+async function describeAccountMove(cfg: PluginConfig, params: Record<string, unknown>): Promise<ApprovalRequest> {
+  const accountId = String(params.account_id ?? "");
+  const workspaceId = String(params.workspace_id ?? "");
+  if (!nonEmpty(workspaceId)) throw new Error("workspace_id is empty, so there is no workspace to move to. Nothing was moved.");
+  const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS);
+  const me = await keyCapabilities(cfg, signal);
+  if (me && Array.isArray(me.permissions) && !me.permissions.includes("accounts.manage")) {
+    throw new Error(
+      `${roleHolder(me)} cannot move accounts, so AdaptlyPost would refuse with 403 permission_denied. Nothing was moved. Tell the user an organization owner or admin has to move it on the Connectors page in the AdaptlyPost app, or give the agent an Admin key.`,
+    );
+  }
+  const [{ accounts }, preview, workspaces] = await Promise.all([
+    callApi(cfg, "GET", "/social-accounts", { signal }).catch((error: unknown) => {
+      throw lookupFailed("the connected accounts", error);
+    }) as Promise<{ accounts: ConnectedAccount[] }>,
+    callApi(cfg, "GET", `/social-accounts/${encodeURIComponent(accountId)}/move-preview`, {
+      query: { workspaceId },
+      signal,
+    }).catch((error: unknown) => {
+      if (error instanceof AdaptlyPostApiError) {
+        throw new Error(`AdaptlyPost refused to move this account: ${error.message} Nothing was moved.`);
+      }
+      throw lookupFailed("the move preview", error);
+    }) as Promise<MovePreview>,
+    fetchWorkspaces(cfg, signal).catch((): WorkspaceRecord[] => []),
+  ]);
+  const account = accounts.find((candidate) => candidate.id === accountId || candidate.pageId === accountId);
+  const platform = PLATFORM_LABELS[preview.platform] ?? preview.platform;
+  const name = nonEmpty(account?.displayName)
+    ? account.displayName
+    : nonEmpty(account?.username)
+      ? account.username
+      : nonEmpty(preview.displayName)
+        ? preview.displayName
+        : accountId;
+  const target = workspaces.find((candidate) => candidate.id === workspaceId);
+  const current = workspaces.find((candidate) => candidate.current);
+  const moving = typeof preview.movingPostCount === "number" ? preview.movingPostCount : 0;
+  const splitting = typeof preview.splittingPostCount === "number" ? preview.splittingPostCount : 0;
+
+  const title = "Move an account to another workspace";
+  const lines = [
+    `Moves ${platform} ${name}${current ? ` from ${workspaceLabel(current, current.id)}` : ""} to ${workspaceLabel(target, workspaceId)}, with its stored login, analytics and inbox.`,
+    ...(target
+      ? []
+      : [`This key can only read its own workspace, so the prompt names the target by id. Check with the user that ${workspaceId} is the workspace they mean.`]),
+    `Draft and scheduled posts: ${counted(moving, "post", "posts")} for this account only ${moving === 1 ? "moves" : "move"} whole; ${counted(splitting, "post", "posts")} shared with other accounts ${splitting === 1 ? "is" : "are"} split, and this account's part moves.`,
+    "Recurring posts and RSS feeds keep running without it. Once moved, this key no longer reaches the account.",
+  ];
+  return {
+    title,
+    description: requireFullPrompt(title, lines, "Let the user move it on the Connectors page in the AdaptlyPost app."),
+    severity: "critical",
+    scope: { kind: "external-post", target: `${platform} ${name}`, visibility: "restricted" },
   };
 }
 
@@ -1631,6 +1805,8 @@ export async function describeApproval(
       return describeSeriesChange(cfg, toolName, params);
     case REMOVE_ACCOUNT_TOOL:
       return describeAccountRemoval(cfg, params);
+    case MOVE_ACCOUNT_TOOL:
+      return describeAccountMove(cfg, params);
     case REPLY_INBOX_COMMENT_TOOL:
     case HIDE_INBOX_COMMENT_TOOL:
     case UNHIDE_INBOX_COMMENT_TOOL:

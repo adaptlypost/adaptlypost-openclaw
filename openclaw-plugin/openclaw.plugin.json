@@ -1,8 +1,8 @@
 {
   "id": "adaptlypost",
   "name": "AdaptlyPost",
-  "description": "Schedule and publish social posts to LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Telegram, Tumblr and WordPress from OpenClaw, read how they performed, and read and answer comments, mentions, direct messages and Google reviews.",
-  "version": "0.37.0",
+  "description": "Schedule and publish social posts to LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Telegram, Tumblr, WordPress and Reddit from OpenClaw, fill posting queues, plan posts you publish by hand, read how they performed, and read and answer comments, mentions, direct messages and Google reviews.",
+  "version": "0.38.0",
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -28,8 +28,11 @@
       "adaptlypost_accounts",
       "adaptlypost_check_account",
       "adaptlypost_remove_account",
+      "adaptlypost_preview_account_move",
+      "adaptlypost_move_account",
       "adaptlypost_search_instagram_audio",
       "adaptlypost_list_pinterest_boards",
+      "adaptlypost_list_reddit_subreddits",
       "adaptlypost_list_youtube_playlists",
       "adaptlypost_list_labels",
       "adaptlypost_create_label",
@@ -40,6 +43,8 @@
       "adaptlypost_validate_post",
       "adaptlypost_list_posts",
       "adaptlypost_post_results",
+      "adaptlypost_mark_manual_post_posted",
+      "adaptlypost_list_posting_queues",
       "adaptlypost_set_post_labels",
       "adaptlypost_retry_failed",
       "adaptlypost_unschedule_post",
@@ -114,6 +119,26 @@
         }
       ]
     },
+    "adaptlypost_preview_account_move": {
+      "configSignals": [
+        {
+          "rootPath": "plugins.entries.adaptlypost.config",
+          "required": [
+            "apiToken"
+          ]
+        }
+      ]
+    },
+    "adaptlypost_move_account": {
+      "configSignals": [
+        {
+          "rootPath": "plugins.entries.adaptlypost.config",
+          "required": [
+            "apiToken"
+          ]
+        }
+      ]
+    },
     "adaptlypost_search_instagram_audio": {
       "configSignals": [
         {
@@ -125,6 +150,16 @@
       ]
     },
     "adaptlypost_list_pinterest_boards": {
+      "configSignals": [
+        {
+          "rootPath": "plugins.entries.adaptlypost.config",
+          "required": [
+            "apiToken"
+          ]
+        }
+      ]
+    },
+    "adaptlypost_list_reddit_subreddits": {
       "configSignals": [
         {
           "rootPath": "plugins.entries.adaptlypost.config",
@@ -235,6 +270,26 @@
       ]
     },
     "adaptlypost_post_results": {
+      "configSignals": [
+        {
+          "rootPath": "plugins.entries.adaptlypost.config",
+          "required": [
+            "apiToken"
+          ]
+        }
+      ]
+    },
+    "adaptlypost_mark_manual_post_posted": {
+      "configSignals": [
+        {
+          "rootPath": "plugins.entries.adaptlypost.config",
+          "required": [
+            "apiToken"
+          ]
+        }
+      ]
+    },
+    "adaptlypost_list_posting_queues": {
       "configSignals": [
         {
           "rootPath": "plugins.entries.adaptlypost.config",
