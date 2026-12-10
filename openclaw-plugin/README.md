@@ -329,6 +329,10 @@ the images when they are set.
 the post text as the commentary. The approval prompt names the post being
 reshared or quoted.
 
+`facebookConfigs[].link` and `linkedinConfigs[].link` turn a text post with no
+media into a link card for that URL, with the caption posted as-is. The
+approval prompt shows the link.
+
 `twitterConfigs[].aiGenerated` sets `made_with_ai` on the X post so X labels
 it, `threadsConfigs[].aiGenerated` adds Threads' "AI info" label (thread
 replies do not carry it), and `pinterestConfigs[].aiGenerated` adds Pinterest's

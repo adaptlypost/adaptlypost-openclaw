@@ -156,6 +156,7 @@ Needs `contentType: VIDEO`, a `postType` other than `STORY`, and an account whos
 | `textFormatPresetId` | string | no | Facebook's id for a colored text background (digits, 1-20), for example `106018623298955` (solid purple) or `249307305544279` (red to blue gradient) |
 | `imageLayout` | string | no | `GRID` (photo grid) or `CAROUSEL` (swipeable cards, each opening its own link). Default: `GRID` |
 | `carouselCards` | array | no | Up to 5 cards, one per image in the same order as `mediaUrls`: `link` (**required**, http or https URL, max 2048 chars), `title` (max 100 chars), `description` (max 200 chars). Only read when `imageLayout` is `CAROUSEL` |
+| `link` | string | no | Destination URL for a link card on a text post (http or https, max 2048 chars). The caption is posted as-is; the card shows the page's Open Graph image, title and description and opens this URL. `TEXT` posts with no media only |
 | `aiGenerated` | boolean | no | Disclose that the post was made or edited with AI. Facebook shows its "AI info" label on the post. Works on every `contentType: VIDEO` post, whatever its `postType` (Facebook publishes every video as a reel, and a video story carries the label too), and on `IMAGE` and `CAROUSEL` posts that are not stories. Text posts and photo stories are rejected with a `400`. Omit it or send `false` for no label |
 
 **Content types:**
@@ -169,6 +170,8 @@ Needs `contentType: VIDEO`, a `postType` other than `STORY`, and an account whos
 **Text background:** only for `contentType: TEXT` with no media and text up to 130 characters; anything else returns `400`. Links in the text show without a preview. If Facebook refuses the background, the post goes out as plain text.
 
 **Link carousel:** `imageLayout: CAROUSEL` needs `postType: FEED`, 2 to 5 images, no videos and one `carouselCards` entry per image; anything else returns `400`. Facebook shows a card's image and title only when its link goes to a website the Page owns. Any other link makes the post fail with a message saying so. Posts that leave out `imageLayout` get a photo grid.
+
+**Link card:** `link` turns a `TEXT` post with no media into a link card for that URL, so the URL does not have to be in the text; UTM parameters are kept. It takes precedence over `textFormatPresetId`: with a link the text background is skipped. A link on a post with media or a non-`TEXT` post returns `400` with the issue code `LINK_CARD_TEXT_ONLY`, and a link to a private or internal address returns `LINK_CARD_NOT_PUBLIC`. Without `link`, the first URL in the text becomes the card. If Facebook refuses the card, the post goes out as plain text with the URL after the caption. The post reads it back as `facebookLink`.
 
 **AI info label:** `aiGenerated: true` works on every `VIDEO` post, whatever its `postType`, because Facebook publishes every video as a reel, and a video story carries the label too. It also works on `IMAGE` and `CAROUSEL` posts that are not stories: the photo or carousel gets the label from an edit sent right after it publishes, retried on its own if Facebook is busy. A text post or a photo story returns `400` with `code: post_validation_failed` and the issue code `FACEBOOK_AI_LABEL_TEXT_OR_PHOTO_STORY`. The post reads it back as `facebookAiGenerated`.
 
@@ -261,7 +264,7 @@ Needs `contentType: VIDEO`, a `postType` other than `STORY`, and an account whos
 
 ## LinkedIn — `linkedinConfigs`
 
-Only used for `DOCUMENT` posts: one PDF, PPT, PPTX, DOC or DOCX file (max 100 MB, 300 pages) that LinkedIn shows as a swipeable document. Target only `LINKEDIN` and put the single file URL in `mediaUrls`.
+Used for `DOCUMENT` posts, reshares and link cards. A `DOCUMENT` post is one PDF, PPT, PPTX, DOC or DOCX file (max 100 MB, 300 pages) that LinkedIn shows as a swipeable document. Target only `LINKEDIN` and put the single file URL in `mediaUrls`.
 
 ```json
 {
@@ -282,6 +285,7 @@ Only used for `DOCUMENT` posts: one PDF, PPT, PPTX, DOC or DOCX file (max 100 MB
 | `connectionId` | string | **yes** | LinkedIn account connection ID |
 | `documentTitle` | string | no | Title shown on the document (max 100 chars). Defaults to the file name; ignored for other content types |
 | `reshareOf` | string | no | Reshare this LinkedIn post from the account, with the post text as the commentary (max 500 chars). Takes a `urn:li:share:` or `urn:li:ugcPost:` URN, such as the `platformPostId` from `/social-posts/:id/results`, or a link of the form `https://www.linkedin.com/feed/update/<urn>`, which is also the link inside a post's Embed code. `urn:li:activity:` links are refused because LinkedIn cannot reshare them through its API. Media on the post is not attached on this account |
+| `link` | string | no | Destination URL for an article card on a text post (http or https, max 2048 chars). The caption is posted as-is; LinkedIn builds the card from the link's Open Graph title, description and image. `TEXT` posts with no media only; ignored when `reshareOf` is set |
 
 ```json
 {
@@ -291,6 +295,17 @@ Only used for `DOCUMENT` posts: one PDF, PPT, PPTX, DOC or DOCX file (max 100 MB
   "linkedinConfigs": [{ "connectionId": "linkedin-connection-id", "reshareOf": "urn:li:share:7212345678901234567" }]
 }
 ```
+
+```json
+{
+  "contentType": "TEXT",
+  "text": "We wrote up how we plan a quarter of content.",
+  "linkedinConnectionIds": ["linkedin-connection-id"],
+  "linkedinConfigs": [{ "connectionId": "linkedin-connection-id", "link": "https://example.com/blog/quarterly-plan?utm_source=linkedin" }]
+}
+```
+
+**Link card:** a `link` on a `TEXT` post with no media shows as an article card, so the URL does not have to be in the text; UTM parameters are kept. A link on a post with media or a non-`TEXT` post returns `400` with the issue code `LINK_CARD_TEXT_ONLY`, and a link to a private or internal address returns `LINK_CARD_NOT_PUBLIC`. Without `link`, the first URL in the text becomes the card. If LinkedIn refuses the card or finds no preview, the post goes out as plain text with the URL after the caption. The post reads it back as `linkedinLink`.
 
 Other LinkedIn text, image and video posts need no config object.
 

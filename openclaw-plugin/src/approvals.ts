@@ -403,6 +403,7 @@ function facebookLine(entry: ConfigEntry): string {
   if (entry.shareToStory === true && postType !== "STORY") parts.push("also shared as a story");
   if (nonEmpty(entry.textFormatPresetId)) parts.push(`colored background ${entry.textFormatPresetId}`);
   if (entry.imageLayout === "CAROUSEL") parts.push(carouselLabel(entry.carouselCards));
+  if (nonEmpty(entry.link)) parts.push(`link card ${entry.link}`);
   if (entry.aiGenerated === true) parts.push("AI info label");
   return `Facebook: ${parts.join(", ")}`;
 }
@@ -544,6 +545,7 @@ function settingLines(params: Record<string, unknown>): string[] {
   for (const entry of configEntries(params, "linkedinConfigs")) {
     if (nonEmpty(entry.documentTitle)) lines.push(`LinkedIn: document title "${entry.documentTitle}"`);
     if (nonEmpty(entry.reshareOf)) lines.push(`LinkedIn: reshares ${entry.reshareOf} with the text as commentary`);
+    if (nonEmpty(entry.link)) lines.push(`LinkedIn: link card ${entry.link}`);
   }
   for (const entry of configEntries(params, "twitterConfigs")) {
     if (nonEmpty(entry.quoteOf)) lines.push(`X: quotes ${entry.quoteOf} with the text as commentary`);
