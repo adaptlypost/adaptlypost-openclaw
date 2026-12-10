@@ -1,0 +1,41 @@
+SKILL.md
+  s_071a2855e4e0a2::t_c4bd04907b76b7 5,698,702,1001
+openclaw-plugin/README.md
+  s_071a2855e4e0a2::t_cc77d189fec2c3 332-335
+openclaw-plugin/openclaw.plugin.json
+  s_071a2855e4e0a2::t_26e2c08d376332 5
+openclaw-plugin/package-lock.json
+  s_071a2855e4e0a2::t_45e87af6d97bb2 3,9
+openclaw-plugin/package.json
+  s_071a2855e4e0a2::t_f86ee010b143a0 3
+openclaw-plugin/src/approvals.ts
+  s_071a2855e4e0a2::t_96ab35de890c28 406,548
+openclaw-plugin/src/index.ts
+  s_071a2855e4e0a2::t_07cac04e920f0b 429-435,466-472,476,1364
+references/api-reference.md
+  s_071a2855e4e0a2::t_a2baa3026e02e0 490,492,729,734,877
+references/platform-configs.md
+  s_071a2855e4e0a2::t_2251f9e6c40eb4 159,174-175,267,288,299-309
+skills/adaptlypost/SKILL.md
+  s_071a2855e4e0a2::t_0d6823ad39ea15 5,698,702,1001
+skills/adaptlypost/references/api-reference.md
+  s_071a2855e4e0a2::t_11a45294323835 490,492,729,734,877
+skills/adaptlypost/references/platform-configs.md
+  s_071a2855e4e0a2::t_c88d72f1e92cd4 159,174-175,267,288,299-309
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bcf158b167c689c486047743917610e883b31d83",
+  "prompts": {},
+  "sessions": {
+    "s_071a2855e4e0a2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a71db173-1d08-4653-9b45-125244304009",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Taras Shynkarenko <contact@tarasshynkarenko.com>"
+    }
+  }
+}
