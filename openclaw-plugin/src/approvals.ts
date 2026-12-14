@@ -137,6 +137,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   TUMBLR: "Tumblr",
   WORDPRESS: "WordPress",
   REDDIT: "Reddit",
+  SNAPCHAT: "Snapchat",
   MANUAL: "Manual channel",
 };
 
@@ -156,6 +157,7 @@ const CONNECTION_FIELDS: Record<string, string> = {
   TUMBLR: "tumblrConnectionIds",
   WORDPRESS: "wordpressConnectionIds",
   REDDIT: "redditConnectionIds",
+  SNAPCHAT: "snapchatConnectionIds",
   MANUAL: "manualChannelIds",
 };
 
@@ -497,6 +499,28 @@ function redditLine(entry: ConfigEntry): string {
   return `Reddit: ${parts.join(", ")}`;
 }
 
+const SNAPCHAT_STORY_DURATIONS: Record<string, string> = {
+  ONE_DAY: "1 day",
+  TWO_DAYS: "2 days",
+  THREE_DAYS: "3 days",
+  ONE_WEEK: "1 week",
+};
+
+function snapchatSetting(postType: unknown, storyDuration: unknown): string {
+  if (postType === "SPOTLIGHT") return "Spotlight with the text as its description, live after Snapchat reviews it";
+  const duration = nonEmpty(storyDuration) ? storyDuration : "ONE_DAY";
+  return `Public Story up for ${SNAPCHAT_STORY_DURATIONS[duration] ?? duration}, without the text`;
+}
+
+function snapchatLines(params: Record<string, unknown>): string[] {
+  if (!stringArray(params.platforms).includes("SNAPCHAT")) return [];
+  const configs = configEntries(params, "snapchatConfigs");
+  return stringArray(params.snapchatConnectionIds).map((connectionId) => {
+    const entry = configs.find((config) => config.connectionId === connectionId) ?? {};
+    return `Snapchat: ${snapchatSetting(entry.postType, entry.storyDuration)}`;
+  });
+}
+
 const DEFAULT_PINTEREST_BOARD = 'public "AdaptlyPost" board that is created if missing';
 
 function pinterestLines(params: Record<string, unknown>): string[] {
@@ -542,6 +566,7 @@ function settingLines(params: Record<string, unknown>): string[] {
     if (line) lines.push(line);
   }
   for (const entry of configEntries(params, "redditConfigs")) lines.push(redditLine(entry));
+  lines.push(...snapchatLines(params));
   for (const entry of configEntries(params, "linkedinConfigs")) {
     if (nonEmpty(entry.documentTitle)) lines.push(`LinkedIn: document title "${entry.documentTitle}"`);
     if (nonEmpty(entry.reshareOf)) lines.push(`LinkedIn: reshares ${entry.reshareOf} with the text as commentary`);
@@ -859,6 +884,7 @@ function platformEntryLines(entry: PostPlatform, fallbackText: string | undefine
     nonEmpty(entry.redditSubreddit) ? `r/${entry.redditSubreddit}` : undefined,
     nonEmpty(entry.redditFlairId) ? `flair ${entry.redditFlairId}` : undefined,
     entry.redditNsfw === true ? "marked NSFW" : undefined,
+    entry.platform === "SNAPCHAT" ? snapchatSetting(entry.snapchatPostType, entry.snapchatStoryDuration) : undefined,
   ].filter(nonEmpty);
   const titles = [
     entry.tiktokTitle,

@@ -2,9 +2,9 @@
 
 Schedule and publish social posts to LinkedIn, X, Instagram, Facebook, TikTok,
 YouTube, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile,
-Telegram, Tumblr, WordPress and Reddit, from inside OpenClaw. Fill posting
-queues, plan posts you publish by hand, and read and answer the comments,
-mentions, direct messages and Google reviews those accounts get.
+Telegram, Tumblr, WordPress, Reddit and Snapchat, from inside OpenClaw. Fill
+posting queues, plan posts you publish by hand, and read and answer the
+comments, mentions, direct messages and Google reviews those accounts get.
 
 ## Install
 
@@ -113,8 +113,9 @@ or URL, each account by name, the timing, each platform's visibility and title,
 and every caption including per-platform overrides. It also lists each first
 comment, each thread reply with its image count, Instagram collaborators, tagged accounts, audio and story sharing,
 Facebook story sharing and text backgrounds, the Google Business Profile topic, event, offer
-and button, the Reddit subreddit, title and flair, the posting queue, the
-accounts you post to by hand, first comment images, each platform's own media,
+and button, the Reddit subreddit, title and flair, whether each Snapchat
+account posts a story or a Spotlight and how long a story stays up, the
+posting queue, the accounts you post to by hand, first comment images, each platform's own media,
 per-platform thumbnails and image shapes, and X links that stay clickable. OpenClaw caps a prompt at
 512 characters. When a call doesn't fit, the plugin refuses it instead of
 cutting anything, and tells the agent to save a draft or split the call. The
@@ -286,6 +287,18 @@ flair ids as `flairId`, or Reddit refuses the post. `link` and `nsfw` are
 optional. Reddit takes text up to 30000 characters, up to 10 images or one
 video, and has no first comments, threads or analytics.
 
+Snapchat accounts go in `snapchatConnectionIds`, and posts go to each account's
+Public Profile. One post can go to several Snapchat accounts. A post there is
+exactly one JPEG or PNG image up to 100 MB, or one MP4 video up to 400 MB and 5
+seconds to 5 minutes long. Without a `snapchatConfigs` entry the account posts
+a Public Story that stays up for one day. `storyDuration` keeps a story up for
+`TWO_DAYS`, `THREE_DAYS` or `ONE_WEEK`. A story carries no text, so Snapchat
+drops the caption. `postType: SPOTLIGHT` posts a video to Spotlight instead,
+with the text, up to 160 characters, as its description, and Snapchat reviews
+it before it goes live. A Spotlight on a post without a video fails with 400
+`SNAPCHAT_SPOTLIGHT_VIDEO_REQUIRED`; switch that account to `STORY` or attach a
+video. Snapchat has no first comments, threads, link cards or analytics.
+
 A posting queue is a set of weekly posting times the user sets up in the
 AdaptlyPost app. To add a post to one, find its id with
 `adaptlypost_list_posting_queues` and pass it as `queueId` with mode SCHEDULE
@@ -409,7 +422,7 @@ not clear it. A dead token or rejected media will.
 Analytics cover Facebook, Instagram, Threads, TikTok, Pinterest, Bluesky,
 YouTube, X, LinkedIn and Google Business Profile. Google Business Profile
 reports how often the location was seen, with no numbers per post. Mastodon,
-Telegram, Tumblr, WordPress and Reddit have no analytics, so they come back empty. Connecting an account
+Telegram, Tumblr, WordPress, Reddit and Snapchat have no analytics, so they come back empty. Connecting an account
 imports its posts from the last 180 days, and analytics are kept from then on
 while it stays connected. A `null` metric means
 the platform does not report it, which is not the same as zero. LinkedIn
