@@ -2,7 +2,7 @@
 name: adaptlypost
 description: Schedule, publish and review social posts through the AdaptlyPost API on Instagram, X (Twitter), Bluesky, Mastodon, TikTok, Threads, LinkedIn, Facebook, Pinterest, YouTube, Google Business Profile, Telegram, Tumblr, WordPress, Reddit and Snapchat accounts connected to AdaptlyPost, read their analytics, and read and answer the comments, mentions, direct messages and Google reviews they receive. Use only when the user has an AdaptlyPost account and asks to draft, schedule, publish, edit, label or delete a post on those accounts, add one to a posting queue, plan a post they publish by hand and mark it posted, upload media for such a post, pause, resume or delete a recurring post, list, re-check, disconnect or move the connected accounts to another workspace, check a post's status, create a link for someone else to connect an account, create or delete a workspace, list or remove members, send, list or revoke an invitation, register a webhook at a URL they give, ask about views, likes, comments, followers or top posts on them, or read, reply to, hide, like or delete comments, mentions, messages and reviews in the AdaptlyPost inbox. Every reply, message, review reply, hide, delete, disconnect, account move, connect link, webhook, workspace deletion, member removal and invitation needs the user's explicit yes first. Do not use for writing captions without posting, general social media advice, or accounts that are not connected to AdaptlyPost.
 homepage: https://adaptlypost.com
-version: 1.45.0
+version: 1.46.0
 required_environment_variables:
   - name: ADAPTLYPOST_API_KEY
     prompt: AdaptlyPost API key
@@ -575,7 +575,7 @@ curl -s -H "Authorization: Bearer $ADAPTLYPOST_API_KEY" \
   https://post.adaptlypost.com/post/api/v1/inbox/comments/COMMENT_ID
 ```
 
-`GET /inbox/comments`, `/inbox/mentions`, `/inbox/conversations` and `/inbox/reviews` list newest first and take `accountIds`, `platforms`, `statuses` (`UNREAD`, `READ`, `DONE`), `since`, `search`, `limit` (1-100, default 25) and `cursor` (the previous page's `nextCursor`). Comments also take `postId` and `platformPostId`; reviews take `ratings` and `replied`. `GET /inbox/comments/:id` returns the comment with its parent and replies, and `GET /inbox/conversations/:id` the conversation with its messages: read them before drafting an answer.
+`GET /inbox/comments`, `/inbox/mentions`, `/inbox/conversations` and `/inbox/reviews` list newest first and take `accountIds`, `platforms`, `statuses` (`UNREAD`, `READ`, `DONE`), `since`, `search`, `limit` (1-100, default 25) and `cursor` (the previous page's `nextCursor`). Comments also take `postId` and `platformPostId`; reviews take `ratings` and `replied`. `GET /inbox/comments/:id` returns the comment with its parent and replies; with `?includePostVideo=true` the `comment` also carries `postVideoUrl`, the video file of the commented Instagram or Facebook post: an expiring URL, or `null` when the post is not a single video or Meta returns no URL (copyrighted audio, a deleted post, a missing permission), and `GET /inbox/conversations/:id` the conversation with its messages: read them before drafting an answer.
 
 Answering:
 

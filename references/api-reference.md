@@ -1410,7 +1410,7 @@ Each connection syncs about every 10 minutes, so a new item can take up to 10 mi
 | GET | `/inbox/summary` | `inbox.read` | none | `InboxSummary` |
 | POST | `/inbox/refresh` | `inbox.read` | none | `202` `{ "queued": true }` |
 | GET | `/inbox/comments` | `inbox.read` | list query, `postId`, `platformPostId` | `{ comments, total, hasMore, nextCursor }` |
-| GET | `/inbox/comments/:id` | `inbox.read` | none | `{ comment, parent, replies }` |
+| GET | `/inbox/comments/:id` | `inbox.read` | `includePostVideo` (`true` adds `comment.postVideoUrl`) | `{ comment, parent, replies }` |
 | POST | `/inbox/comments/:id/reply` | `inbox.reply` | `{ "text" }` | `201` `InboxComment` (the new reply) |
 | POST | `/inbox/comments/:id/hide` | `inbox.reply` | none | `InboxComment` |
 | POST | `/inbox/comments/:id/unhide` | `inbox.reply` | none | `InboxComment` |
@@ -1499,6 +1499,7 @@ Dates are ISO 8601 UTC.
   "platformPostId": "17912345678901234",
   "postText": "Plan a week of posts in one sitting",
   "postPermalink": "https://www.instagram.com/p/…",
+  "postPublishedAt": "2026-11-07T17:00:00.000Z",
   "platformCommentId": "17998765432109876",
   "parentPlatformCommentId": null,
   "isReply": false,
@@ -1517,7 +1518,7 @@ Dates are ISO 8601 UTC.
 }
 ```
 
-`postId` is `null` when the post was not published through AdaptlyPost. `parentPlatformCommentId` is `null` on a top-level comment. `replied` is true when the account has a reply under the comment, sent from AdaptlyPost or from the platform's own app. `author.id`, `author.username`, `author.avatarUrl`, `permalink`, `likeCount` and `repliedAt` can be `null`.
+`postPublishedAt` is when the commented post was published. `postVideoUrl` appears only on `comment` from `GET /inbox/comments/:id?includePostVideo=true`: an expiring URL, or `null` when the post is not a single video or Meta returns no URL (copyrighted audio, a deleted post, a missing permission). All comments on a post share the video, so ask once per `platformPostId`. `postId` is `null` when the post was not published through AdaptlyPost. `parentPlatformCommentId` is `null` on a top-level comment. `replied` is true when the account has a reply under the comment, sent from AdaptlyPost or from the platform's own app. `author.id`, `author.username`, `author.avatarUrl`, `permalink`, `likeCount` and `repliedAt` can be `null`.
 
 `InboxMention`: `id`, `accountId`, `platform`, `accountName`, `platformMentionId`, `author { id, name, username, avatarUrl }`, `text`, `permalink`, `thumbnailUrl`, `createdAt`, `status`, `replied`, `repliedAt`, `capabilities { canReply }`, `replies: [{ id, text, permalink, createdAt }]`.
 

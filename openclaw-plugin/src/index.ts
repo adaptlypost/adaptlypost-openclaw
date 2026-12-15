@@ -1776,7 +1776,7 @@ export default definePluginEntry({
       name: "adaptlypost_list_inbox_comments",
       label: "AdaptlyPost: list inbox comments",
       description:
-        "List comments left on the workspace's posts, newest first. Returns { comments, total, hasMore, nextCursor }; each comment has id, accountId, platform, accountName, postId (null when the post was not published through AdaptlyPost), platformPostId, postText, postPermalink, platformCommentId, parentPlatformCommentId, isReply, author { id, name, username, avatarUrl }, text, permalink, likeCount, createdAt, status (UNREAD, READ or DONE), isHidden, isOwn, replied, repliedAt, likedByAccount and capabilities { canReply, canHide, canDelete, canLike }. Check capabilities before offering an action: a platform or comment that does not allow it answers 400 inbox_action_unsupported. Page with cursor while hasMore is true. postId takes an id from adaptlypost_list_posts; platformPostId the platform's own post id.",
+        "List comments left on the workspace's posts, newest first. Returns { comments, total, hasMore, nextCursor }; each comment has id, accountId, platform, accountName, postId (null when the post was not published through AdaptlyPost), platformPostId, postText, postPermalink, postPublishedAt (when the commented post was published), platformCommentId, parentPlatformCommentId, isReply, author { id, name, username, avatarUrl }, text, permalink, likeCount, createdAt, status (UNREAD, READ or DONE), isHidden, isOwn, replied, repliedAt, likedByAccount and capabilities { canReply, canHide, canDelete, canLike }. Check capabilities before offering an action: a platform or comment that does not allow it answers 400 inbox_action_unsupported. Page with cursor while hasMore is true. postId takes an id from adaptlypost_list_posts; platformPostId the platform's own post id.",
       parameters: Type.Object({
         ...inboxListFields(COMMENT_PLATFORMS),
         postId: Type.Optional(Type.String({ description: "Only comments on this AdaptlyPost post." })),
@@ -1793,11 +1793,27 @@ export default definePluginEntry({
       name: "adaptlypost_get_inbox_comment",
       label: "AdaptlyPost: get an inbox comment",
       description:
-        "Get one comment with its thread: { comment, parent, replies }, each in the shape of adaptlypost_list_inbox_comments entries; parent is null for a top-level comment. Use it to read the conversation before drafting a reply. Fails with 404 inbox_item_not_found for an unknown id.",
-      parameters: Type.Object({ comment_id: CommentId }),
+        "Get one comment with its thread: { comment, parent, replies }, each in the shape of adaptlypost_list_inbox_comments entries; parent is null for a top-level comment. Use it to read the conversation before drafting a reply. Set include_post_video to also get comment.postVideoUrl, the video file of the commented Instagram or Facebook post: an expiring URL, or null when the post is not a single video or Meta returns none. All comments on a post share the video, so ask once per platformPostId. Fails with 404 inbox_item_not_found for an unknown id.",
+      parameters: Type.Object({
+        comment_id: CommentId,
+        include_post_video: Type.Optional(
+          Type.Boolean({
+            description:
+              "true to return the video file of the commented Instagram or Facebook post as comment.postVideoUrl. The call can take up to 8 seconds longer.",
+          }),
+        ),
+      }),
       async execute(_toolCallId, params, signal) {
-        const { comment_id: commentId } = params as { comment_id: string };
-        return jsonResult(await callApi(cfg(), "GET", `/inbox/comments/${encodeURIComponent(commentId)}`, { signal }));
+        const { comment_id: commentId, include_post_video: includePostVideo } = params as {
+          comment_id: string;
+          include_post_video?: boolean;
+        };
+        return jsonResult(
+          await callApi(cfg(), "GET", `/inbox/comments/${encodeURIComponent(commentId)}`, {
+            query: includePostVideo ? { includePostVideo: true } : undefined,
+            signal,
+          }),
+        );
       },
     });
 
