@@ -46,6 +46,14 @@ Which permission each endpoint needs:
 
 The permission is also written into each operation's description in `GET /openapi.json`.
 
+## Workspaces that require approval
+
+An Admin can make a workspace require approval in the AdaptlyPost app. There, `POST /social-posts` without `saveAsDraft` (publish now, a `scheduledAt` or a `queueId`) and `POST /social-posts/:id/publish` save the post as a `DRAFT` waiting for an Admin or Editor to approve it, and need only `posts.draft`, so a Contributor key can submit a post for approval. The response then has `awaitingApproval: true`, `isScheduled: false`, an empty `queuedPlatforms`, and `scheduledAt` when the post had a time. Approving schedules the post for its `scheduledAt`, publishes it at once when it has none, and keeps it a draft when that time has passed. Approval happens in the AdaptlyPost app or on a client review link; the API cannot approve.
+
+When `awaitingApproval` is `true`, tell the user the post is waiting for an Admin or Editor to approve it in AdaptlyPost and was not scheduled or published yet. Do not retry it and do not call `/publish` on it again.
+
+`POST /social-posts/bulk` saves every item as a draft waiting for approval; its `results` row has `success: true` and `isScheduled: false`, with no `awaitingApproval` flag. Changing the content of an approved or waiting post with `PATCH /social-posts/:id` sends it back for approval, and a scheduled one goes out only once the new version is approved. `recurrence` in such a workspace returns `400` with `code: BAD_REQUEST`.
+
 ## Endpoints
 
 ### GET /social-accounts
@@ -683,7 +691,7 @@ Only `POST /social-posts` takes `recurrence`. `PATCH /social-posts/:id`, bulk it
 
 `recurringPostId` is only present when the request carried `recurrence`; `postId` is then the first post of the series.
 
-`queuedPlatforms` confirms that publishing jobs were queued, not that they succeeded: each platform publishes asynchronously and on its own, so read `GET /social-posts/:id/results` for the outcome. A future `scheduledAt` returns `isScheduled: true` with status `SCHEDULED`; a missing or past `scheduledAt` publishes immediately with status `PENDING`; `saveAsDraft: true` stores a `DRAFT`, with `scheduledAt` as its planned date when one was sent.
+`queuedPlatforms` confirms that publishing jobs were queued, not that they succeeded: each platform publishes asynchronously and on its own, so read `GET /social-posts/:id/results` for the outcome. A future `scheduledAt` returns `isScheduled: true` with status `SCHEDULED`; a missing or past `scheduledAt` publishes immediately with status `PENDING`; `saveAsDraft: true` stores a `DRAFT`, with `scheduledAt` as its planned date when one was sent. In a workspace that requires approval, a post that would schedule or publish is saved as a draft waiting for approval instead and the response carries `awaitingApproval: true`; the field is absent otherwise (see [Workspaces that require approval](#workspaces-that-require-approval)).
 
 ### GET /social-posts
 
@@ -883,6 +891,7 @@ A Pinterest `boardName`, at the batch level or on an item, is resolved per item.
 - Each post is processed independently — if one fails, others still schedule
 - Several accounts of one platform are allowed on FACEBOOK (pages), INSTAGRAM, LINKEDIN, THREADS, BLUESKY, MASTODON, TELEGRAM, TUMBLR, WORDPRESS and SNAPCHAT. TWITTER, PINTEREST, TIKTOK, YOUTUBE, REDDIT and GOOGLE_BUSINESS take one account, because those platforms forbid the same post on several accounts. A post that breaks this, or lists one account twice, fails on its own: the call still answers 201 and that post's result has `success: false` with the reason
 - Per-post platform configs completely replace batch-level configs (no merging)
+- In a workspace that requires approval, every item is saved as a draft waiting for approval: `success: true`, `isScheduled: false`, no `awaitingApproval` flag (see [Workspaces that require approval](#workspaces-that-require-approval))
 
 ### POST /social-posts/validate
 
@@ -1090,6 +1099,8 @@ Accepts the same body as `POST /social-posts`, minus `saveAsDraft`, `recurrence`
 
 `labelIds` takes label IDs from [GET /labels](#get-labels), max 10. Sending the list replaces every label of the post, an empty list removes them all, and leaving it out keeps the stored ones. An ID that is not a label of the workspace returns `400`.
 
+In a workspace that requires approval, changing the content of an approved or waiting post sends it back for approval, and a scheduled one goes out only once the new version is approved.
+
 **Response:** the updated post, in the same shape as `GET /social-posts/:id`.
 
 ### PUT /social-posts/:id/labels
@@ -1141,7 +1152,7 @@ Publish a draft, either immediately or on a schedule. Accepts a `DRAFT`, and als
 
 Without `scheduledAt`, a draft whose planned date is in the future is scheduled for that date, and any other post publishes now. Scheduling needs `posts.schedule` and publishing now needs `posts.publish`, so a key that holds only `posts.draft` gets `403 permission_denied`. Publishing now moves the post to `PENDING`, clears its stored `scheduledAt`, queues a publishing job per platform, and `queuedPlatforms` lists them. This is irreversible from the agent's side once it returns. Scheduling sets `SCHEDULED` and returns an empty `queuedPlatforms`. `timezone` is required (use `UTC` if unknown); it is stored for display and does not shift `scheduledAt`. Fails with `400` if an account on the draft was disconnected (`Connection not found for <platform>`) or a TikTok entry has no `privacyLevel` (`Privacy level is required for TikTok posts`); fix those with `PATCH` first. A post whose YouTube video already waits on YouTube (`youtubeScheduledVideoId` set, not yet published) returns `409`.
 
-**Response:** `{ "postId", "queuedPlatforms", "isScheduled", "scheduledAt" }`. Read `GET /social-posts/:id/results` afterwards for the per-platform outcome.
+**Response:** `{ "postId", "queuedPlatforms", "isScheduled", "scheduledAt", "awaitingApproval" }`. `awaitingApproval` is always present: `true` when the workspace requires approval and the draft went to approval instead of being scheduled or published (see [Workspaces that require approval](#workspaces-that-require-approval)). Read `GET /social-posts/:id/results` afterwards for the per-platform outcome.
 
 ### POST /social-posts/:id/retry
 

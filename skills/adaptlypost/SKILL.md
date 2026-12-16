@@ -79,6 +79,8 @@ A call the role does not cover answers `403` with this body:
 
 On `permission_denied`: stop. Do not retry, do not look for another key, do not work around it with a different endpoint. Show the user `message` and `requiredPermission`; for a post, save it as a draft instead. `keyRole` is the role the key was created with and `issuerRole` the current role of the member who created it. When `role` equals `issuerRole` and differs from `keyRole`, that member was demoted and the key holds only their permissions: say so, because a new key from the same member gets the same answer until a workspace admin restores their role. A `403` with `code: subscription_required` means the workspace plan is not active, which the user fixes in the app. A `401` with `code: token_issuer_lost_access` means the member who created the key lost access to the workspace and the key is revoked: ask the user for a new key.
 
+A workspace can require approval (an Admin turns it on in the app). There, a post that would schedule or publish, from `POST /social-posts` or `POST /social-posts/:id/publish`, is saved as a draft waiting for an Admin or Editor to approve it, and a Contributor key may submit it. The response carries `awaitingApproval: true` and `isScheduled: false`: tell the user the post is waiting for approval in AdaptlyPost and was not scheduled or published yet, and do not retry it or publish it again. Bulk items go to approval the same way, with `success: true` and `isScheduled: false`. Approving schedules the post for its `scheduledAt`, or publishes it at once when it has none; it happens in the app, never through the API. Editing the content of an approved or waiting post sends it back for approval, and `recurrence` returns `400` there. See [Workspaces that require approval](references/api-reference.md#workspaces-that-require-approval).
+
 ## Safety rules — read before any write call
 
 Posts are public, carry the user's name, and are hard to take back. Treat every `POST /social-posts`, `POST /social-posts/:id/publish`, `POST /social-posts/:id/retry`, `POST /recurring-posts/:id/resume`, `POST /upload-urls` and every inbox reply, message and review reply as a high-impact action.
@@ -151,7 +153,7 @@ curl -X POST https://post.adaptlypost.com/post/api/v1/social-posts \
 
 **IMPORTANT**: Do NOT set `scheduledAt` to a time in the near future as a workaround. Omitting `scheduledAt` is the correct way to publish immediately.
 
-Returns `{ "postId", "queuedPlatforms", "skippedPlatforms", "isScheduled", "scheduledAt" }`. That response confirms queueing, not delivery: publishing runs asynchronously per platform, so read `GET /social-posts/:id/results` (step 10) for the outcome. A `scheduledAt` in the past is treated the same as omitting it.
+Returns `{ "postId", "queuedPlatforms", "skippedPlatforms", "isScheduled", "scheduledAt" }`, plus `awaitingApproval: true` when the workspace requires approval and the post went to approval instead. That response confirms queueing, not delivery: publishing runs asynchronously per platform, so read `GET /social-posts/:id/results` (step 10) for the outcome. A `scheduledAt` in the past is treated the same as omitting it.
 
 **Important**: You must include the correct `*ConnectionIds` array for each platform in `platforms`. For example, if posting to Instagram and Twitter, include both `instagramConnectionIds` and `twitterConnectionIds`. There is no `facebookConnectionIds` — Facebook posts target a *page*, so it uses `pageIds`, filled with the Facebook account's `id` from `/social-accounts` (its `pageId` value is accepted too):
 
@@ -371,7 +373,7 @@ A YouTube entry with `youtubeScheduledVideoId` set and not yet published means t
 - Without either: a draft whose planned date is in the future is scheduled for that date. Otherwise it publishes now.
 - `publishNow: true` publishes now even when the draft has a planned date. Sending it with `scheduledAt` or `queueId` returns `400`.
 
-Scheduling needs `posts.schedule` and publishing now needs `posts.publish`, so a Contributor key gets `403 permission_denied` here. Publishing now moves the post to `PENDING` with a publishing job queued per platform, clears its stored `scheduledAt`, and the content reaches the networks within moments and cannot be recalled. Scheduling sets `SCHEDULED` and queues nothing yet. Read `isScheduled` and `scheduledAt` in the response to see which one happened. It fails if an account on the draft was disconnected or a TikTok entry lacks `privacyLevel`; fix that with `PATCH` first. Publishing a draft is subject to the same four-item confirmation as any other post.
+Scheduling needs `posts.schedule` and publishing now needs `posts.publish`, so a Contributor key gets `403 permission_denied` here. Publishing now moves the post to `PENDING` with a publishing job queued per platform, clears its stored `scheduledAt`, and the content reaches the networks within moments and cannot be recalled. Scheduling sets `SCHEDULED` and queues nothing yet. Read `isScheduled`, `scheduledAt` and `awaitingApproval` in the response to see which one happened. It fails if an account on the draft was disconnected or a TikTok entry lacks `privacyLevel`; fix that with `PATCH` first. Publishing a draft is subject to the same four-item confirmation as any other post.
 
 ### 12. Repeat a post on a schedule
 
