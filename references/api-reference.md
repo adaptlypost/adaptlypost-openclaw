@@ -23,7 +23,7 @@ Which permission each endpoint needs:
 | `GET /social-posts`, `GET /social-posts/:id`, `GET /social-posts/:id/results`, `GET /labels`, `GET /posting-queues`, `GET /recurring-posts`, `GET /recurring-posts/:id` | `posts.read` | all |
 | `POST /social-posts` with `saveAsDraft: true`; `POST /labels`; `PUT /social-posts/:id/labels` on a post in any status; `PATCH /social-posts/:id` and `DELETE /social-posts/:id` on a `DRAFT`; `POST /social-posts/:id/unschedule` on a dated `DRAFT` | `posts.draft` | admin, editor, contributor |
 | `POST /social-posts` and `POST /social-posts/:id/publish` with a future `scheduledAt` or a `queueId` (so every `POST /social-posts` with `recurrence`); `POST /social-posts/:id/publish` without `scheduledAt` or `publishNow` on a draft whose planned date is in the future; `PATCH /social-posts/:id` and `POST /social-posts/:id/unschedule` on a post that is not a `DRAFT`; `POST /social-posts/bulk`; `POST /recurring-posts/:id/pause`, `POST /recurring-posts/:id/resume` | `posts.schedule` | admin, editor |
-| `POST /social-posts` without `scheduledAt` or `queueId`, or with a past `scheduledAt`; `POST /social-posts/:id/publish` with a past `scheduledAt`, with `publishNow: true`, or without either on a post that has no future planned date; `POST /social-posts/:id/retry`; `POST /social-posts/:id/platforms/:platformId/mark-posted`; `POST /social-posts/bulk` with any item due now or earlier | `posts.publish` | admin, editor |
+| `POST /social-posts` without `scheduledAt` or `queueId`, or with a past `scheduledAt`; `POST /social-posts/:id/publish` with a past `scheduledAt`, with `publishNow: true`, or without either on a post that has no future planned date; `POST /social-posts/:id/retry`; `POST /social-posts/:id/platforms/:platformId/mark-posted`; `PATCH /social-posts/:id/platforms/:platformId`; `POST /social-posts/bulk` with any item due now or earlier | `posts.publish` | admin, editor |
 | `DELETE /social-posts/:id` on a post that is not a `DRAFT`; `DELETE /recurring-posts/:id` | `posts.delete` | admin, editor |
 | Any write on a post or recurring post another member created | the row above, plus `posts.others` | admin, editor |
 | `POST /upload-urls` | `media.upload` | admin, editor, contributor |
@@ -700,7 +700,8 @@ GET /social-posts?limit=10&offset=0&statuses=SCHEDULED&statuses=PUBLISHING&platf
           "connectionId": "cmlxly42t0004hzq1bh9kqpwl",
           "mediaUrls": [],
           "previewUrls": [],
-          "youtubeTags": []
+          "youtubeTags": [],
+          "editableFields": []
         }
       ]
     }
@@ -720,6 +721,8 @@ The post carries its `mediaUrls` at the top level as well as on each platform en
 `recurringPostId` names the recurring post this post is an occurrence of, and `occurrenceAt` is the series slot it fills, which stays the same when the post is rescheduled. Both are `null` on posts that are not part of a series.
 
 `labels` holds the post's labels as `{ id, name, color }`, sorted by name, and is `[]` on a post without any. It is set on every post response and on the `data.post` of webhook events.
+
+Every platform entry carries `editableFields` (EditablePostField[]): what [PATCH /social-posts/:id/platforms/:platformId](#patch-social-postsidplatformsplatformid) can change on that live post right now. `TEXT` is the caption, message or description, `TITLE` exists on YouTube and Pinterest, and `TAGS` on YouTube. It is empty until the entry is `PUBLISHED` by AdaptlyPost, always empty on platforms whose API cannot edit a published post, and always empty on recurring posts' entries.
 
 Platform entry fields set by the newer request fields (absent when not used):
 
@@ -966,13 +969,13 @@ Per-platform publishing outcome for one post. Each platform reports on its own, 
   "postId": "cmm0z0k3q0000i0r5mxn0hfhs",
   "status": "PARTIAL_FAILURE",
   "results": [
-    { "platformId": "pp_abc001", "platform": "TWITTER", "accountName": "johndoe", "status": "PUBLISHED", "platformPostId": "1234567890", "errorMessage": null, "publishedAt": "2026-06-15T10:00:12.000Z" },
-    { "platformId": "pp_abc002", "platform": "TIKTOK", "accountName": "johndoe", "status": "FAILED", "platformPostId": null, "errorMessage": "Spam risk: too many posts in a short window", "publishedAt": null }
+    { "platformId": "pp_abc001", "platform": "TWITTER", "accountName": "johndoe", "status": "PUBLISHED", "platformPostId": "1234567890", "errorMessage": null, "publishedAt": "2026-06-15T10:00:12.000Z", "editableFields": [] },
+    { "platformId": "pp_abc002", "platform": "TIKTOK", "accountName": "johndoe", "status": "FAILED", "platformPostId": null, "errorMessage": "Spam risk: too many posts in a short window", "publishedAt": null, "editableFields": [] }
   ]
 }
 ```
 
-Each row also carries `tiktokDraftFallback` and `publishManually`. An `AWAITING_MANUAL` row (`publishManually: true`) waits for a member to post it by hand; pass its `platformId` to [mark-posted](#post-social-postsidplatformsplatformidmark-posted) once they have. Take `platformId` from `FAILED` rows when calling `POST /social-posts/:id/retry`.
+Each row also carries `tiktokDraftFallback`, `publishManually` and `editableFields` (what [PATCH /social-posts/:id/platforms/:platformId](#patch-social-postsidplatformsplatformid) can change on that live post right now). An `AWAITING_MANUAL` row (`publishManually: true`) waits for a member to post it by hand; pass its `platformId` to [mark-posted](#post-social-postsidplatformsplatformidmark-posted) once they have. Take `platformId` from `FAILED` rows when calling `POST /social-posts/:id/retry`.
 
 ### POST /social-posts/:id/platforms/:platformId/mark-posted
 
@@ -989,6 +992,55 @@ Mark one entry a member published by hand (a manual channel, or an account in `p
 **Response (200):** the post, in the same shape as [GET /social-posts/:id](#get-social-postsid).
 
 Errors: `404` `manual_post_not_found` (the post has no such entry; check the ids), `400` `manual_post_not_awaiting` (the entry is not waiting to be posted by hand, for example already marked; nothing to do), `400` `manual_post_url_refused` (send a valid public link); a post in another workspace is a plain `404`. Call it only when the user says the post is live. Use `GET /social-posts/:id` instead when you also need the content and schedule.
+
+### PATCH /social-posts/:id/platforms/:platformId
+
+Change the text of one live post on the platform itself: the caption, message or description, plus the title on YouTube and Pinterest and the tags on YouTube. Media never changes. `:platformId` is the entry `id` from the post's `platforms`, or `platformId` from [GET /social-posts/:id/results](#get-social-postsidresults). Needs `posts.publish` (admin, editor), plus `posts.others` when the key's member did not create the post; Contributors and Viewers get `403` `permission_denied`.
+
+Editing a live post changes what the public sees right away. Read the current text first, show the user the account, the platform and the exact new text (and title or tags), and get an explicit "yes" before calling it.
+
+**Request** (every field optional, send at least one, and only fields listed in the entry's `editableFields`):
+
+```json
+{ "text": "Corrected caption", "title": "Corrected title", "tags": ["launch", "demo"] }
+```
+
+- `text` (string): the new caption, message or description. It must fit the platform's own length limit, the same one publishing checks
+- `title` (string, 1 to 100 characters): the new title. YouTube and Pinterest only
+- `tags` (string[], max 20): the new YouTube tags. They replace every stored tag. YouTube only
+
+| Platform | Editable fields |
+| --- | --- |
+| YouTube | `TEXT` (description), `TITLE`, `TAGS` |
+| Facebook Pages | `TEXT`, on text and link posts only (not photo, video, reel or story posts) |
+| LinkedIn | `TEXT` |
+| Google Business Profile | `TEXT` |
+| Mastodon | `TEXT` |
+| Telegram | `TEXT` (message text, or the caption of a media message) |
+| Pinterest | `TEXT` (description), `TITLE` |
+
+Everything else answers `published_post_edit_unsupported`: Instagram (its API only toggles comments), Threads, TikTok, Snapchat (no edit API), X (an edit makes a new post id), Bluesky, Reddit, Tumblr, WordPress and manual channels.
+
+**Response (200):** the whole post, in the same shape as [GET /social-posts/:id](#get-social-postsid), with the entry's new text in `platforms`.
+
+The platform is asked first. AdaptlyPost stores the new text only once the platform accepts it, so any refusal leaves the stored post unchanged. `platformPostId` stays the same, so analytics, the inbox and comments keep their link. A YouTube edit spends 51 units of the channel's API quota.
+
+Errors (each body is `{ statusCode, code, message }`, and `message` names the platform):
+
+| `code` | Status | Meaning | What to do |
+| --- | --- | --- | --- |
+| `published_post_not_found` | 404 | The post has no platform entry with that id | Stop and check the id |
+| `published_post_not_published` | 400 | The entry is not published by AdaptlyPost | Stop |
+| `published_post_edit_unsupported` | 400 | The platform's API cannot edit this published post | Stop and tell the user the platform does not allow it |
+| `published_post_field_unsupported` | 400 | A field sent is not in the entry's `editableFields` | Drop the field |
+| `published_post_edit_empty` | 400 | The request sent no field to change | Send at least one field |
+| `published_post_account_disconnected` | 400 | The account that published it is no longer connected | Ask the user to reconnect it |
+| `published_post_edit_reconnect_required` | 400 | The platform refused the stored login | Ask the user to reconnect the account |
+| `published_post_gone` | 409 | The post no longer exists on the platform | Stop |
+| `published_post_edit_rate_limited` | 429 | The platform's rate limit or quota is used up | Retry later |
+| `published_post_edit_refused` | 400 | The platform refused the new text; `message` says why | Fix the text or stop |
+| `published_post_edit_unavailable` | 502 | The platform did not answer | Retry later; the platform may still have applied the edit, so read the post first |
+| `post_validation_failed` | 400 | The new text breaks the platform's length rules | Shorten it |
 
 ### PATCH /social-posts/:id
 
@@ -1849,6 +1901,9 @@ The full OpenAPI 3 spec, and the one endpoint that needs no authentication, so M
 **PlatformPostStatus:**
 `PENDING`, `PUBLISHING`, `AWAITING_MANUAL`, `PUBLISHED`, `FAILED`
 
+**EditablePostField:**
+`TEXT`, `TITLE`, `TAGS`
+
 **PostingQueuePosition:**
 `NEXT_FREE`, `FIRST`
 
@@ -1926,9 +1981,10 @@ The full OpenAPI 3 spec, and the one endpoint that needs no authentication, so M
 - `400` — Bad request (missing fields, invalid data, validation errors)
 - `401` — Invalid, expired, revoked or missing API token. `code: token_issuer_lost_access` means the member who created the key lost access to the workspace, so the key was revoked; a new key from a current member is the only fix
 - `403` — The key's role lacks the permission (`code: permission_denied`), or the workspace plan is not active or has no room for what was asked (`code: subscription_required`). On the inbox, `code: inbox_reconnect_required` means the account must be reconnected in AdaptlyPost
-- `404` — Resource not found or access denied (`code: inbox_item_not_found` on the inbox, `posting_queue_not_found` for an unknown `queueId`, `manual_post_not_found` on mark-posted)
-- `409` — Conflict: `posting_queue_busy` (retry), `workspace_connection_limit_reached` on an account move (free a connection in the target workspace), or a post that is being published
-- `429` — Rate limit exceeded; see `Retry-After`. On the inbox, `code: inbox_rate_limited` means the platform, not AdaptlyPost, rate limited the call
+- `404` — Resource not found or access denied (`code: inbox_item_not_found` on the inbox, `posting_queue_not_found` for an unknown `queueId`, `manual_post_not_found` on mark-posted, `published_post_not_found` on a live post edit)
+- `409` — Conflict: `posting_queue_busy` (retry), `workspace_connection_limit_reached` on an account move (free a connection in the target workspace), `published_post_gone` on a live post edit (the post no longer exists on the platform), or a post that is being published
+- `429` — Rate limit exceeded; see `Retry-After`. On the inbox, `code: inbox_rate_limited`, and on a live post edit, `code: published_post_edit_rate_limited`, mean the platform, not AdaptlyPost, rate limited the call
+- `502` with `code: published_post_edit_unavailable` means the platform did not answer a live post edit. It may still have applied it, so read the post before retrying later
 - `503` — `code: inbox_platform_error`: the platform failed; retry later
 
 The inbox codes and what to do about each are in [Inbox refusals](#refusals).

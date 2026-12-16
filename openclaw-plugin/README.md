@@ -85,6 +85,14 @@ for approval. The prompt names the series, its schedule, its accounts and its
 text. A token whose role cannot change a scheduled series, or cannot unschedule
 a scheduled post (Contributor and Viewer), is refused before the prompt.
 
+Editing a live post stops for approval too, since the public sees the change
+right away. The prompt shows the platform, the account, a short quote of the
+current text or title, and the exact new text, title or tags. A token that
+cannot publish (Contributor and Viewer), an unknown entry, and a field missing
+from the entry's `editableFields` are refused before the prompt. New text that
+does not fit the prompt is refused too: shorten it, or edit the post in the
+AdaptlyPost app.
+
 Removing an account and moving one to another workspace stop for approval too.
 For a move, the plugin reads the move preview first, and the prompt names the
 account, the workspace it leaves, the target workspace, and how many draft and
@@ -170,6 +178,7 @@ OpenClaw's plugin permission requests docs.
 | `adaptlypost_list_posts` | List posts, including scheduled and draft, filtered by status, platform, label or date. |
 | `adaptlypost_post_results` | Read the per-platform result for one post. |
 | `adaptlypost_mark_manual_post_posted` | Mark an `AWAITING_MANUAL` entry as posted once you published it by hand, with its link. |
+| `adaptlypost_edit_published_post` | Change the text of a live post on the platform, plus the title on YouTube and Pinterest and the tags on YouTube. Only fields in the entry's `editableFields`. Needs approval. |
 | `adaptlypost_list_posting_queues` | List the posting queues with their weekly times and next slots, to pass an `id` as `queueId`. |
 | `adaptlypost_set_post_labels` | Replace the labels of one post in any status, published ones included. Labels never reach a platform, so it needs no approval. |
 | `adaptlypost_retry_failed` | Retry only the platforms that failed. Needs approval. |
@@ -318,6 +327,17 @@ those: at the post time they turn `AWAITING_MANUAL`, you get a reminder, and
 the `post.manual_due` webhook fires. Once you have posted it, the agent calls
 `adaptlypost_mark_manual_post_posted` with the `platformId` from
 `adaptlypost_post_results` and the live link.
+
+A live post's text can change after it is published, on the platform itself.
+Each entry of `adaptlypost_post_results` and of a post's `platforms` carries
+`editableFields`, which says what can change right now: `TEXT`, `TITLE`
+(YouTube and Pinterest) and `TAGS` (YouTube). It is empty until AdaptlyPost
+published the entry. YouTube, Facebook Pages (text and link posts only),
+LinkedIn, Google Business Profile, Mastodon, Telegram and Pinterest can be
+edited; Instagram, Threads, TikTok, Snapchat, X, Bluesky, Reddit, Tumblr,
+WordPress and manual channels cannot. The platform is asked first, so a refusal
+leaves the stored post unchanged. Media never changes, and a YouTube edit
+spends 51 units of the channel's API quota.
 
 Tumblr blogs go in `tumblrConnectionIds`, and `tumblrConfigs` adds tags, a
 title and a source link. WordPress sites go in `wordpressConnectionIds`: the

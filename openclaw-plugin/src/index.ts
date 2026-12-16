@@ -18,6 +18,7 @@ import {
   DELETE_RECURRING_TOOL,
   DELETE_WORKSPACE_TOOL,
   describeApproval,
+  EDIT_PUBLISHED_POST_TOOL,
   GATED_TOOLS,
   HIDE_INBOX_COMMENT_TOOL,
   MOVE_ACCOUNT_TOOL,
@@ -1489,7 +1490,7 @@ export default definePluginEntry({
       name: "adaptlypost_post_results",
       label: "AdaptlyPost: per-platform results",
       description:
-        "Get one post's per-platform publishing outcomes: { postId, status, results[] } where each result has platformId, platform, accountName, status (PENDING, PUBLISHING, AWAITING_MANUAL, PUBLISHED, or FAILED), platformPostId, errorMessage, publishManually (true for a manual channel or an account the user posts to by hand) and publishedAt. Each platform reports separately, so read every row rather than treating a post as one pass or fail. Call this after adaptlypost_create_post or adaptlypost_retry_failed, since publishing is asynchronous and their responses only confirm queueing; poll until no row is PENDING or PUBLISHING (AWAITING_MANUAL rows wait for the user). An AWAITING_MANUAL row waits for the user to post it by hand; once they say they have, pass its platformId to adaptlypost_mark_manual_post_posted. Take platformId from FAILED rows for adaptlypost_retry_failed. A platform restriction is that platform's decision about the account and retrying will not clear it; a dead token or rejected media will.",
+        "Get one post's per-platform publishing outcomes: { postId, status, results[] } where each result has platformId, platform, accountName, status (PENDING, PUBLISHING, AWAITING_MANUAL, PUBLISHED, or FAILED), platformPostId, errorMessage, publishManually (true for a manual channel or an account the user posts to by hand), publishedAt and editableFields (what adaptlypost_edit_published_post can change on that live post right now: TEXT, TITLE, TAGS; empty until AdaptlyPost published it, and always empty on platforms that cannot edit a published post). Each platform reports separately, so read every row rather than treating a post as one pass or fail. Call this after adaptlypost_create_post or adaptlypost_retry_failed, since publishing is asynchronous and their responses only confirm queueing; poll until no row is PENDING or PUBLISHING (AWAITING_MANUAL rows wait for the user). An AWAITING_MANUAL row waits for the user to post it by hand; once they say they have, pass its platformId to adaptlypost_mark_manual_post_posted. Take platformId from FAILED rows for adaptlypost_retry_failed. A platform restriction is that platform's decision about the account and retrying will not clear it; a dead token or rejected media will.",
       parameters: Type.Object({
         post_id: Type.String({
           description: "Post id from adaptlypost_create_post or adaptlypost_list_posts.",
@@ -1532,6 +1533,52 @@ export default definePluginEntry({
             "POST",
             `/social-posts/${encodeURIComponent(postId)}/platforms/${encodeURIComponent(platformId)}/mark-posted`,
             { body: postUrl ? { postUrl } : {}, signal },
+          ),
+        );
+      },
+    });
+
+    api.registerTool({
+      name: EDIT_PUBLISHED_POST_TOOL,
+      label: "AdaptlyPost: edit a live post",
+      description:
+        "Change the text of one live post on the platform itself: the caption, message or description, plus the title on YouTube and Pinterest and the tags on YouTube. Media never changes. It changes what the public sees right away, so every call pauses for the user's approval; before calling, read the current text with adaptlypost_list_posts or the post, then show the user the account, the platform and the exact new text (and title or tags) and get an explicit yes. Send only fields listed in the entry's editableFields (TEXT, TITLE, TAGS), read from adaptlypost_post_results or the post's platforms; it is empty until AdaptlyPost published the entry, and always empty on platforms whose API cannot edit a published post. Editable: YouTube (text as description, title, tags), Facebook Pages (text, on text and link posts only), LinkedIn, Google Business Profile, Mastodon, Telegram (text) and Pinterest (text as description, title). Instagram, Threads, TikTok, Snapchat, X, Bluesky, Reddit, Tumblr, WordPress and manual channels cannot be edited. The platform is asked first and AdaptlyPost stores the new text only once it accepts, so a refusal leaves the stored post unchanged; platformPostId stays the same, so analytics, the inbox and comments keep their link. A YouTube edit spends 51 units of the channel's API quota. Needs posts.publish (Editor or Admin), plus posts.others when another member created the post; other roles get 403 permission_denied. Errors: 404 published_post_not_found (check the ids), 400 published_post_not_published or published_post_edit_unsupported (stop, tell the user the platform does not allow it), 400 published_post_field_unsupported (drop the field), 400 published_post_edit_empty (send at least one field), 400 published_post_account_disconnected or published_post_edit_reconnect_required (ask the user to reconnect the account), 409 published_post_gone (stop), 429 published_post_edit_rate_limited (retry later), 400 published_post_edit_refused (fix the text or stop; message says why), 502 published_post_edit_unavailable (the platform may still have applied it, so read the post before retrying later), 400 post_validation_failed (shorten the text). Returns the whole post with the entry's new text.",
+      parameters: Type.Object({
+        post_id: Type.String({ description: "Post id from adaptlypost_list_posts or adaptlypost_create_post." }),
+        platform_id: Type.String({
+          description: "The platformId of the PUBLISHED row from adaptlypost_post_results, or the entry id in the post's platforms.",
+        }),
+        text: Type.Optional(
+          Type.String({
+            description:
+              "The new caption, message or description. Must fit the platform's own length limit, the same one publishing checks.",
+          }),
+        ),
+        title: Type.Optional(
+          Type.String({ minLength: 1, maxLength: 100, description: "The new title. YouTube and Pinterest only." }),
+        ),
+        tags: Type.Optional(
+          Type.Array(Type.String(), {
+            maxItems: 20,
+            description: "The new YouTube tags. They replace every stored tag. YouTube only.",
+          }),
+        ),
+      }),
+      async execute(toolCallId, params, signal) {
+        approvals.consume(toolCallId, EDIT_PUBLISHED_POST_TOOL, params);
+        const { post_id: postId, platform_id: platformId, ...body } = params as {
+          post_id: string;
+          platform_id: string;
+          text?: string;
+          title?: string;
+          tags?: string[];
+        };
+        return jsonResult(
+          await callApi(
+            cfg(),
+            "PATCH",
+            `/social-posts/${encodeURIComponent(postId)}/platforms/${encodeURIComponent(platformId)}`,
+            { body, signal },
           ),
         );
       },

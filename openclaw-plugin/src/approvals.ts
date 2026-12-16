@@ -16,6 +16,7 @@ export const UPLOAD_TOOL = "adaptlypost_upload_media";
 export const CREATE_POST_TOOL = "adaptlypost_create_post";
 export const RETRY_TOOL = "adaptlypost_retry_failed";
 export const UNSCHEDULE_TOOL = "adaptlypost_unschedule_post";
+export const EDIT_PUBLISHED_POST_TOOL = "adaptlypost_edit_published_post";
 export const PAUSE_RECURRING_TOOL = "adaptlypost_pause_recurring_post";
 export const RESUME_RECURRING_TOOL = "adaptlypost_resume_recurring_post";
 export const DELETE_RECURRING_TOOL = "adaptlypost_delete_recurring_post";
@@ -39,6 +40,7 @@ export const GATED_TOOLS = [
   CREATE_POST_TOOL,
   RETRY_TOOL,
   UNSCHEDULE_TOOL,
+  EDIT_PUBLISHED_POST_TOOL,
   PAUSE_RECURRING_TOOL,
   RESUME_RECURRING_TOOL,
   DELETE_RECURRING_TOOL,
@@ -1013,6 +1015,79 @@ async function describeUnschedule(cfg: PluginConfig, params: Record<string, unkn
   };
 }
 
+const EDITABLE_FIELDS: Record<string, string> = { text: "TEXT", title: "TITLE", tags: "TAGS" };
+
+async function describePublishedEdit(cfg: PluginConfig, params: Record<string, unknown>): Promise<ApprovalRequest> {
+  const postId = String(params.post_id ?? "");
+  const platformId = String(params.platform_id ?? "");
+  const sent = Object.keys(EDITABLE_FIELDS).filter((field) => params[field] !== undefined);
+  if (!sent.length) {
+    throw new Error("Send text, title or tags; with none of them AdaptlyPost would refuse with 400 published_post_edit_empty. Nothing was changed.");
+  }
+  const path = `/social-posts/${encodeURIComponent(postId)}`;
+  const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS);
+  const me = await keyCapabilities(cfg, signal);
+  if (me && !me.can.publish) {
+    throw new Error(
+      `${roleHolder(me)} cannot publish, so AdaptlyPost would refuse to edit a live post with 403 permission_denied. Nothing was changed. Tell the user a workspace member with an Editor or Admin role has to edit it in the AdaptlyPost app, or give the agent a key with that role.`,
+    );
+  }
+  const [post, results] = await Promise.all([
+    callApi(cfg, "GET", path, { signal }) as Promise<PostRecord>,
+    callApi(cfg, "GET", `${path}/results`, { signal }) as Promise<{ results?: ResultRow[] }>,
+  ]).catch((error: unknown) => {
+    throw lookupFailed(`post ${postId}`, error);
+  });
+  const entry = (post.platforms ?? []).find((item) => item.id === platformId);
+  if (!entry) {
+    throw new Error(
+      `Post ${postId} has no platform entry ${platformId}, so AdaptlyPost would refuse with 404 published_post_not_found. Nothing was changed. Take platform_id from adaptlypost_post_results.`,
+    );
+  }
+  const label = platformLabel(entry.platform);
+  const editable = stringArray(entry.editableFields);
+  const refused = sent.filter((field) => !editable.includes(EDITABLE_FIELDS[field]));
+  if (refused.length) {
+    throw new Error(
+      editable.length
+        ? `This ${label} post can only change ${editable.join(", ")} (editableFields), so AdaptlyPost would refuse ${refused.join(", ")} with 400 published_post_field_unsupported. Nothing was changed. Drop ${refused.join(", ")}.`
+        : `This ${label} post cannot be edited now (editableFields is empty): it is not published by AdaptlyPost, or ${label} does not allow editing it. Nothing was changed. Tell the user.`,
+    );
+  }
+
+  const row = (results.results ?? []).find((item) => item.platformId === platformId);
+  const account = String(row?.accountName ?? entry.accountName ?? entry.connectionId ?? platformId);
+  const currentTitle = [entry.youtubeVideoTitle, entry.pinterestTitle].find(nonEmpty);
+  const quote =
+    params.text !== undefined
+      ? { label: "Text now", text: nonEmpty(entry.text) ? entry.text : post.text }
+      : params.title !== undefined
+        ? { label: "Title now", text: currentTitle }
+        : undefined;
+  const title = `Edit a live ${label} post`;
+  const before = [
+    "Changes the live post on the platform right away, and everyone sees the new version. Media stays the same.",
+    `Account: ${label} ${account}`,
+  ];
+  const after = [
+    ...(params.text !== undefined ? [`New text: "${String(params.text)}"`] : []),
+    ...(params.title !== undefined ? [`New title: "${String(params.title)}"`] : []),
+    ...(params.tags !== undefined ? [`New tags, replacing all: ${stringArray(params.tags).join(", ") || "(none)"}`] : []),
+  ];
+  return {
+    title,
+    description: inboxPrompt(
+      title,
+      before,
+      quote,
+      after,
+      "Shorten the text, or let the user edit the post in the AdaptlyPost app.",
+    ),
+    severity: "critical",
+    scope: { kind: "external-post", target: label, visibility: "public" },
+  };
+}
+
 type RecurringPostRecord = PostRecord &
   Recurrence & {
     status?: string;
@@ -1832,6 +1907,8 @@ export async function describeApproval(
       return describeRetry(cfg, params);
     case UNSCHEDULE_TOOL:
       return describeUnschedule(cfg, params);
+    case EDIT_PUBLISHED_POST_TOOL:
+      return describePublishedEdit(cfg, params);
     case PAUSE_RECURRING_TOOL:
     case RESUME_RECURRING_TOOL:
     case DELETE_RECURRING_TOOL:
