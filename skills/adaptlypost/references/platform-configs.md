@@ -475,19 +475,21 @@ One entry per location in `googleBusinessConnectionIds`. A location without an e
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
 | `connectionId` | string | **yes** | Reddit account `id` from `/social-accounts`, also in `redditConnectionIds` |
-| `subreddit` | string | yes, unless the post is a draft | Subreddit `name` without `r/` (`^[A-Za-z0-9_]{2,21}$`), from `GET /social-accounts/:id/reddit-subreddits`. Missing on a post that is not a draft returns `400` `REDDIT_SUBREDDIT_REQUIRED` |
+| `target` | string | no | Where the post goes. `SUBREDDIT` (default) posts to `subreddit`. `PROFILE` posts to the connected account's own profile (`u/<username>`), and ignores `subreddit` and `flairId`. Send `PROFILE` for the user's own profile, never `u_<username>` as a `subreddit` |
+| `subreddit` | string | yes, unless the post is a draft or `target` is `PROFILE` | Subreddit `name` without `r/` (`^[A-Za-z0-9_]{2,21}$`), from `GET /social-accounts/:id/reddit-subreddits`. Missing on any other post returns `400` `REDDIT_SUBREDDIT_REQUIRED` |
 | `title` | string | yes, unless the post is a draft | Post title, max 300 chars; the post text becomes the body. Missing on a post that is not a draft returns `400` `REDDIT_TITLE_REQUIRED` |
 | `flairId` | string | no | A flair `id` of the subreddit from the same endpoint. Send one when the subreddit has `isFlairRequired: true`, or Reddit refuses the post |
 | `link` | string | no | A public http or https link sent with the post (max 2048 chars). A private or internal address returns `400` `REDDIT_LINK_NOT_PUBLIC` |
 | `nsfw` | boolean | no | Marks the post NSFW. Default: `false` |
 
-The platform entry reads them back as `redditSubreddit`, `redditTitle`, `redditFlairId`, `redditLink` and `redditNsfw`.
+The platform entry reads them back as `redditTarget`, `redditSubreddit`, `redditTitle`, `redditFlairId`, `redditLink` and `redditNsfw`.
 
 **Media notes:**
 
 - `contentType` `TEXT`, `IMAGE`, `VIDEO` or `CAROUSEL` (2 to 10 images)
 - Text up to 30,000 characters
 - JPEG, PNG, WebP or GIF images up to 20 MB each, or one MP4, MOV or WebM video up to 1 GB, 4 seconds to 15 minutes long
+- Whether a profile takes images or video depends on that profile
 - Pick a subreddit whose `allowImages`, `allowVideos` or `allowGalleries` fits the media; a `null` flag means Reddit does not say
 - No first comments, threads or analytics
 

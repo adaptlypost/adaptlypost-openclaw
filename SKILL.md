@@ -2,7 +2,7 @@
 name: adaptlypost
 description: Schedule, publish and review social posts through the AdaptlyPost API on Instagram, X (Twitter), Bluesky, Mastodon, TikTok, Threads, LinkedIn, Facebook, Pinterest, YouTube, Google Business Profile, Telegram, Tumblr, WordPress, Reddit and Snapchat accounts connected to AdaptlyPost, read their analytics, and read and answer the comments, mentions, direct messages and Google reviews they receive. Use only when the user has an AdaptlyPost account and asks to draft, schedule, publish, edit, label or delete a post on those accounts, add one to a posting queue, plan a post they publish by hand and mark it posted, upload media for such a post, pause, resume or delete a recurring post, list, re-check, disconnect or move the connected accounts to another workspace, check a post's status, create a link for someone else to connect an account, create or delete a workspace, list or remove members, send, list or revoke an invitation, register a webhook at a URL they give, ask about views, likes, comments, followers or top posts on them, or read, reply to, hide, like or delete comments, mentions, messages and reviews in the AdaptlyPost inbox. Every reply, message, review reply, hide, delete, disconnect, account move, connect link, webhook, workspace deletion, member removal and invitation needs the user's explicit yes first. Do not use for writing captions without posting, general social media advice, or accounts that are not connected to AdaptlyPost.
 homepage: https://adaptlypost.com
-version: 1.46.0
+version: 1.47.0
 required_environment_variables:
   - name: ADAPTLYPOST_API_KEY
     prompt: AdaptlyPost API key
@@ -87,7 +87,7 @@ Posts are public, carry the user's name, and are hard to take back. Treat every 
    - **Content** — exact text (and per-platform overrides), media filenames (and each platform's own media from `platformMedia`), first comments, thread replies with their images, Instagram collaborators, user tags and audio, Google Business Profile event, offer and button
    - **Platforms** — which networks and which connected accounts (by `displayName`/`username`, not just ID), and which ones the user posts to by hand (manual channels, `publishManuallyAccountIds`)
    - **Timing** — "now", a specific scheduled time, a posting queue (by name), or draft. For a recurring post, also how often it repeats and when it stops
-   - **Visibility** — TikTok `privacyLevel`, YouTube `privacyStatus`, Instagram `postType` and `shareToStory`, Facebook `shareToStory`, X `twitterKeepLinks`, the Pinterest board, the Reddit subreddit, title, flair and NSFW mark, the Snapchat story or Spotlight and how long a story stays up, etc.
+   - **Visibility** — TikTok `privacyLevel`, YouTube `privacyStatus`, Instagram `postType` and `shareToStory`, Facebook `shareToStory`, X `twitterKeepLinks`, the Pinterest board, the Reddit subreddit or profile, title, flair and NSFW mark, the Snapchat story or Spotlight and how long a story stays up, etc.
      A previous "yes" does not authorize a new post. Re-confirm each one.
 2. **Prefer drafts when uncertain.** If the user has not run this skill before, or the content is sensitive, default to `saveAsDraft: true` and let them review in the AdaptlyPost UI before publishing.
 3. **Never batch without explicit batch consent.** If the user asks to schedule many posts in a row, ask them to confirm a **small first batch** (e.g. 1–3 posts) before scheduling the rest. A single typo or wrong connection ID will otherwise propagate to every queued post.
@@ -707,7 +707,7 @@ Pass these as config arrays in the request body. See [references/platform-config
 | **Telegram** | — | No config object, uses `telegramConnectionIds` only |
 | **Tumblr** | `tumblrConfigs` | `tags` (up to 30, each at most 140 characters, no commas), `title`, `sourceUrl` |
 | **WordPress** | `wordpressConfigs` | `title`, `excerpt`, `categoryIds` (from `GET /social-accounts/:id/wordpress-categories`), `tags`, `status` (`PUBLISH`, `DRAFT` or `PENDING`) |
-| **Reddit** | `redditConfigs` | `subreddit` and `title` (both needed unless the post is a draft), `flairId`, `link`, `nsfw`; subreddits and flairs from `GET /social-accounts/:id/reddit-subreddits` |
+| **Reddit** | `redditConfigs` | `target` (`SUBREDDIT`, the default, or `PROFILE` for the account's own profile), `title` (needed unless the post is a draft), `subreddit` (needed unless the post is a draft or `target` is `PROFILE`), `flairId`, `link`, `nsfw`; subreddits and flairs from `GET /social-accounts/:id/reddit-subreddits` |
 | **Snapchat** | `snapchatConfigs` | `postType` (STORY/SPOTLIGHT, default STORY; a Spotlight needs a video), `storyDuration` (ONE_DAY/TWO_DAYS/THREE_DAYS/ONE_WEEK, default ONE_DAY, ignored for a Spotlight) |
 
 **Example with TikTok config:**
@@ -833,7 +833,11 @@ curl -X POST https://post.adaptlypost.com/post/api/v1/social-posts \
 
 ### Reddit
 
-Put the Reddit account `id` in `redditConnectionIds`, and give each one a `redditConfigs` entry. List the subreddits the account can post to first:
+Put the Reddit account `id` in `redditConnectionIds`, and give each one a `redditConfigs` entry.
+
+For a post on the user's own profile, send `"target": "PROFILE"` with a `title` and no `subreddit`: `"redditConfigs": [{ "connectionId": "REDDIT_ID", "target": "PROFILE", "title": "We shipped dark mode" }]`. It goes to `u/<username>` of that account, and `subreddit` and `flairId` are ignored. Never send `u_<username>` as a `subreddit`. Whether a profile takes images or video depends on that profile.
+
+For a post to a subreddit, list the subreddits the account can post to first:
 
 ```bash
 curl -s -H "Authorization: Bearer $ADAPTLYPOST_API_KEY" \
@@ -857,7 +861,7 @@ curl -X POST https://post.adaptlypost.com/post/api/v1/social-posts \
   }'
 ```
 
-`subreddit` is the `name` without `r/` (2-21 letters, digits or underscores) and `title` is up to 300 characters; the post text becomes the body. Both are needed unless the post is a draft, or the API returns `400` `REDDIT_SUBREDDIT_REQUIRED` or `REDDIT_TITLE_REQUIRED`. A subreddit with `isFlairRequired: true` needs a `flairId` from its `flairs`, so ask the user which one, or Reddit refuses the post. `link` (optional, a public http or https URL, max 2048) is sent with the post; a private or internal address returns `400` `REDDIT_LINK_NOT_PUBLIC`. `nsfw: true` marks the post NSFW (default `false`). Fix the config and send it again after any of these errors. Reddit takes `TEXT`, `IMAGE`, `VIDEO` or `CAROUSEL` (2 to 10 images): text up to 30000 characters, JPEG, PNG, WebP or GIF images up to 20 MB each, or one MP4, MOV or WebM video up to 1 GB and 4 seconds to 15 minutes long. Reddit has no first comments, threads or analytics. The platform entry reads back `redditSubreddit`, `redditTitle`, `redditFlairId`, `redditLink` and `redditNsfw`.
+`subreddit` is the `name` without `r/` (2-21 letters, digits or underscores) and `title` is up to 300 characters; the post text becomes the body. `title` is needed unless the post is a draft, and `subreddit` unless the post is a draft or `target` is `PROFILE`, or the API returns `400` `REDDIT_SUBREDDIT_REQUIRED` or `REDDIT_TITLE_REQUIRED`. A subreddit with `isFlairRequired: true` needs a `flairId` from its `flairs`, so ask the user which one, or Reddit refuses the post. `link` (optional, a public http or https URL, max 2048) is sent with the post; a private or internal address returns `400` `REDDIT_LINK_NOT_PUBLIC`. `nsfw: true` marks the post NSFW (default `false`). Fix the config and send it again after any of these errors. Reddit takes `TEXT`, `IMAGE`, `VIDEO` or `CAROUSEL` (2 to 10 images): text up to 30000 characters, JPEG, PNG, WebP or GIF images up to 20 MB each, or one MP4, MOV or WebM video up to 1 GB and 4 seconds to 15 minutes long. Reddit has no first comments, threads or analytics. In `PATCH /social-posts/:id` without `platforms`, `target` left out keeps the stored one, so send `SUBREDDIT` with a `subreddit` to move a profile post to a subreddit. The platform entry reads back `redditTarget`, `redditSubreddit`, `redditTitle`, `redditFlairId`, `redditLink` and `redditNsfw`.
 
 ### Snapchat
 
@@ -1102,7 +1106,8 @@ Upload 1-20 files per request. Keep the file extension in `fileName`: a post rea
 - Google Business Profile takes `TEXT` or `IMAGE` only (one JPEG or PNG up to 5 MB, text up to 1500 characters).
 - TikTok configs **require** `privacyLevel` — always set it (e.g., `PUBLIC_TO_EVERYONE`).
 - For a Pinterest post, pass the board the user named as `boardName`. Otherwise list the account's boards with `GET /social-accounts/:id/pinterest-boards`, ask the user which board to use, and pass its `id` as `boardId`. Never send both. Leave both out only when the user is happy with the default "AdaptlyPost" board. When the user names a section of the board, pass it as `boardSectionName`.
-- For a Reddit post, list the account's subreddits with `GET /social-accounts/:id/reddit-subreddits`, ask the user which subreddit to post in unless they named one, and send its `name` with a `title` in `redditConfigs`. When the subreddit has `isFlairRequired: true`, ask which flair and pass its `id` as `flairId`.
+- When the user wants a post on their own Reddit profile, send `target: "PROFILE"` with a `title` in `redditConfigs`, never `u_<username>` as a `subreddit`.
+- For a post to a subreddit, list the account's subreddits with `GET /social-accounts/:id/reddit-subreddits`, ask the user which subreddit to post in unless they named one, and send its `name` with a `title` in `redditConfigs`. When the subreddit has `isFlairRequired: true`, ask which flair and pass its `id` as `flairId`.
 - For a Snapchat post, send one image or one video. Each account posts a Public Story for one day without the text unless its `snapchatConfigs` entry sets a longer `storyDuration` or `postType: "SPOTLIGHT"`, which needs a video. On `400` `SNAPCHAT_SPOTLIGHT_VIDEO_REQUIRED`, switch that account to `STORY` or attach a video before sending again.
 - To add a YouTube video to a playlist, list the channel's playlists with `GET /social-accounts/:id/youtube-playlists`, match the one the user named or ask which one, and pass its `id` as `playlistId` in `youtubeConfigs`.
 - To put a label on a post, list the labels with `GET /labels`, match the one the user named or ask which one, and pass its `id` in `labelIds`. To change the labels of an existing post in any status, send them to `PUT /social-posts/:id/labels`. When no label has that name, create it with `POST /labels`, asking the user for a color if they did not give one.

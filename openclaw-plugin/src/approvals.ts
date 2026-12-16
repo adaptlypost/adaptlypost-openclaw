@@ -488,11 +488,15 @@ function wordpressLine(entry: ConfigEntry): string | undefined {
   return parts.length ? `WordPress: ${parts.join(", ")}` : undefined;
 }
 
+const REDDIT_PROFILE_LABEL = "the account's own profile";
+
 function redditLine(entry: ConfigEntry): string {
+  const toProfile = entry.target === "PROFILE";
+  const subreddit = nonEmpty(entry.subreddit) ? `r/${entry.subreddit}` : "no subreddit";
   const parts = [
-    nonEmpty(entry.subreddit) ? `r/${entry.subreddit}` : "no subreddit",
+    toProfile ? REDDIT_PROFILE_LABEL : subreddit,
     nonEmpty(entry.title) ? `title "${entry.title}"` : "no title",
-    nonEmpty(entry.flairId) ? `flair ${entry.flairId}` : undefined,
+    !toProfile && nonEmpty(entry.flairId) ? `flair ${entry.flairId}` : undefined,
     nonEmpty(entry.link) ? `link ${entry.link}` : undefined,
     entry.nsfw === true ? "marked NSFW" : undefined,
   ].filter(nonEmpty);
@@ -881,6 +885,7 @@ function platformEntryLines(entry: PostPlatform, fallbackText: string | undefine
     entry.twitterKeepLinks === true ? "links stay clickable" : undefined,
     nonEmpty(entry.twitterQuoteOf) ? `quotes ${entry.twitterQuoteOf}` : undefined,
     nonEmpty(entry.linkedinReshareOf) ? `reshares ${entry.linkedinReshareOf}` : undefined,
+    entry.redditTarget === "PROFILE" ? REDDIT_PROFILE_LABEL : undefined,
     nonEmpty(entry.redditSubreddit) ? `r/${entry.redditSubreddit}` : undefined,
     nonEmpty(entry.redditFlairId) ? `flair ${entry.redditFlairId}` : undefined,
     entry.redditNsfw === true ? "marked NSFW" : undefined,

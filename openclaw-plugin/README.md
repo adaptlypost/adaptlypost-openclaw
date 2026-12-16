@@ -113,7 +113,7 @@ or URL, each account by name, the timing, each platform's visibility and title,
 and every caption including per-platform overrides. It also lists each first
 comment, each thread reply with its image count, Instagram collaborators, tagged accounts, audio and story sharing,
 Facebook story sharing and text backgrounds, the Google Business Profile topic, event, offer
-and button, the Reddit subreddit, title and flair, whether each Snapchat
+and button, the Reddit subreddit or profile, title and flair, whether each Snapchat
 account posts a story or a Spotlight and how long a story stays up, the
 posting queue, the accounts you post to by hand, first comment images, each platform's own media,
 per-platform thumbnails and image shapes, and X links that stay clickable. OpenClaw caps a prompt at
@@ -279,8 +279,11 @@ thumbnail through `platformThumbnails`. A Telegram chat is connected in the Adap
 the Connectors page, not through the plugin.
 
 Reddit accounts go in `redditConnectionIds`, and each one needs a
-`redditConfigs` entry with a `subreddit` (no `r/`) and a `title` of up to 300
-characters; the post text becomes the body. List the subreddits with
+`redditConfigs` entry with a `title` of up to 300 characters and a `subreddit`
+(no `r/`); the post text becomes the body. To post on the account's own profile,
+send `target: "PROFILE"` with a `title` and no `subreddit`, never `u_<username>`
+as a subreddit. Whether a profile takes images or video depends on that profile.
+For a subreddit post, list the subreddits with
 `adaptlypost_list_reddit_subreddits` and ask which one to post in unless the
 user named it. When the subreddit has `isFlairRequired: true`, pass one of its
 flair ids as `flairId`, or Reddit refuses the post. `link` and `nsfw` are

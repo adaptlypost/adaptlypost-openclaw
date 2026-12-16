@@ -60,7 +60,7 @@ const POSTABLE_PLATFORMS = [
 
 const Platform = Type.Union(POSTABLE_PLATFORMS, {
   description:
-    "AdaptlyPost platform identifier. GOOGLE_BUSINESS is Google Business Profile; TELEGRAM is a Telegram channel or group; TUMBLR is a Tumblr blog; WORDPRESS is a self-hosted WordPress site; REDDIT is a Reddit account that posts to subreddits; SNAPCHAT is a Snapchat Public Profile that posts a Public Story or a Spotlight; MANUAL is a manual channel the user posts to by hand, where AdaptlyPost publishes nothing.",
+    "AdaptlyPost platform identifier. GOOGLE_BUSINESS is Google Business Profile; TELEGRAM is a Telegram channel or group; TUMBLR is a Tumblr blog; WORDPRESS is a self-hosted WordPress site; REDDIT is a Reddit account that posts to subreddits or its own profile; SNAPCHAT is a Snapchat Public Profile that posts a Public Story or a Spotlight; MANUAL is a manual channel the user posts to by hand, where AdaptlyPost publishes nothing.",
 });
 
 const PostStatus = Type.Union([
@@ -195,7 +195,7 @@ const ConnectionIdFields = {
   redditConnectionIds: Type.Optional(
     Type.Array(Type.String(), {
       description:
-        "Reddit account ids from adaptlypost_accounts (platform REDDIT). Each one needs a redditConfigs entry with a subreddit and a title, or a post that is not a draft fails with 400 REDDIT_SUBREDDIT_REQUIRED or REDDIT_TITLE_REQUIRED. REDDIT takes TEXT, IMAGE, VIDEO or CAROUSEL (2 to 10 images): text up to 30000 characters, JPEG, PNG, WebP or GIF images up to 20 MB each, or one MP4, MOV or WebM video up to 1 GB and 4 seconds to 15 minutes long. Reddit has no first comments, threads or analytics.",
+        "Reddit account ids from adaptlypost_accounts (platform REDDIT). Each one needs a redditConfigs entry with a title, and a subreddit unless its target is PROFILE, or a post that is not a draft fails with 400 REDDIT_SUBREDDIT_REQUIRED or REDDIT_TITLE_REQUIRED. REDDIT takes TEXT, IMAGE, VIDEO or CAROUSEL (2 to 10 images): text up to 30000 characters, JPEG, PNG, WebP or GIF images up to 20 MB each, or one MP4, MOV or WebM video up to 1 GB and 4 seconds to 15 minutes long. Reddit has no first comments, threads or analytics.",
     }),
   ),
   snapchatConnectionIds: Type.Optional(
@@ -682,11 +682,17 @@ const PlatformConfigFields = {
     Type.Array(
       Type.Object({
         connectionId: Type.String({ description: "A Reddit account id from redditConnectionIds." }),
+        target: Type.Optional(
+          Type.Union([Type.Literal("SUBREDDIT"), Type.Literal("PROFILE")], {
+            description:
+              "Where the post goes. SUBREDDIT (default) posts to subreddit. PROFILE posts to the connected account's own profile (u/<username>), and ignores subreddit and flairId. When the user wants the post on their own profile, send PROFILE, never u_<username> as the subreddit. A PROFILE post still needs a title. Whether a profile takes images or video depends on that profile.",
+          }),
+        ),
         subreddit: Type.Optional(
           Type.String({
             pattern: "^[A-Za-z0-9_]{2,21}$",
             description:
-              "Subreddit name without r/, from adaptlypost_list_reddit_subreddits for this account. Needed unless the post is a draft (400 REDDIT_SUBREDDIT_REQUIRED).",
+              "Subreddit name without r/, from adaptlypost_list_reddit_subreddits for this account. Never u_<username>: for the user's own profile send target PROFILE instead. Needed unless the post is a draft or target is PROFILE (400 REDDIT_SUBREDDIT_REQUIRED).",
           }),
         ),
         title: Type.Optional(
@@ -714,7 +720,7 @@ const PlatformConfigFields = {
       }),
       {
         description:
-          "Reddit per-account options. connectionId must match an entry in redditConnectionIds, and every Reddit account of a post that is not a draft needs an entry with subreddit and title. Call adaptlypost_list_reddit_subreddits for that account, ask the user which subreddit to post in unless they named one, and pick one whose allowImages, allowVideos or allowGalleries fits the media.",
+          "Reddit per-account options. connectionId must match an entry in redditConnectionIds, and every Reddit account of a post that is not a draft needs an entry with a title, and a subreddit unless target is PROFILE. When the user wants the post on their own profile, send target PROFILE and skip adaptlypost_list_reddit_subreddits. Otherwise call adaptlypost_list_reddit_subreddits for that account, ask the user which subreddit to post in unless they named one, and pick one whose allowImages, allowVideos or allowGalleries fits the media.",
       },
     ),
   ),
@@ -1239,7 +1245,7 @@ export default definePluginEntry({
       name: "adaptlypost_list_reddit_subreddits",
       label: "AdaptlyPost: list Reddit subreddits",
       description:
-        "List the subreddits a connected Reddit account can post to. Returns { subreddits } with name, allowImages, allowVideos, allowGalleries (whether a CAROUSEL post is allowed), isFlairRequired and flairs ({ id, text }, moderator-only flairs left out); allowImages, allowVideos and allowGalleries are null when Reddit does not say, and isFlairRequired is null when Reddit did not answer for that subreddit. Call it before posting to Reddit, ask the user which subreddit to post in unless they already named one, and pass its name as redditConfigs[].subreddit in adaptlypost_create_post, with a title. When isFlairRequired is true, ask which flair to use and pass its id as redditConfigs[].flairId, or Reddit refuses the post. Pick a subreddit whose allow flags fit the post's media. A subreddit list belongs to one Reddit account, so call it once per Reddit account. An empty list means Reddit could not be read for the account right now. Fails with 404 when account_id is not a Reddit account in the token's workspace. Nothing is posted.",
+        "List the subreddits a connected Reddit account can post to. Returns { subreddits } with name, allowImages, allowVideos, allowGalleries (whether a CAROUSEL post is allowed), isFlairRequired and flairs ({ id, text }, moderator-only flairs left out); allowImages, allowVideos and allowGalleries are null when Reddit does not say, and isFlairRequired is null when Reddit did not answer for that subreddit. Call it before posting to a subreddit, ask the user which subreddit to post in unless they already named one, and pass its name as redditConfigs[].subreddit in adaptlypost_create_post, with a title. When isFlairRequired is true, ask which flair to use and pass its id as redditConfigs[].flairId, or Reddit refuses the post. Pick a subreddit whose allow flags fit the post's media. To post on the account's own profile, skip this tool and send redditConfigs[].target PROFILE with a title; never pass u_<username> as a subreddit. A subreddit list belongs to one Reddit account, so call it once per Reddit account. An empty list means Reddit could not be read for the account right now. Fails with 404 when account_id is not a Reddit account in the token's workspace. Nothing is posted.",
       parameters: Type.Object({
         account_id: Type.String({
           description: "Reddit account id from adaptlypost_accounts.",
