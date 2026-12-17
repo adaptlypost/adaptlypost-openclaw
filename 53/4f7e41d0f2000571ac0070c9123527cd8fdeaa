@@ -1,0 +1,25 @@
+SKILL.md
+  s_e9c1641e69752c::t_d0d9b4845e06be 82-83,156,376
+references/api-reference.md
+  s_e9c1641e69752c::t_7da638afe3837e 49-56,694,894,1102-1103,1155
+skills/adaptlypost/SKILL.md
+  s_e9c1641e69752c::t_0218866314e1d3 82-83,156,376
+skills/adaptlypost/references/api-reference.md
+  s_e9c1641e69752c::t_aa03feae0ed5cc 49-56,694,894,1102-1103,1155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "534f7e41d0f2000571ac0070c9123527cd8fdeaa",
+  "prompts": {},
+  "sessions": {
+    "s_e9c1641e69752c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "911172bc-7f4b-473c-8e15-43ec5744d4d9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Taras Shynkarenko <contact@tarasshynkarenko.com>"
+    }
+  }
+}
