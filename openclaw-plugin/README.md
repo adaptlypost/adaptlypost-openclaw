@@ -172,6 +172,7 @@ OpenClaw's plugin permission requests docs.
 | `adaptlypost_create_label` | Create a label with a name and a hex color. Labels never reach a platform, so it needs no approval. |
 | `adaptlypost_list_wordpress_categories` | List the categories of a WordPress site, to pass their ids as `wordpressConfigs[].categoryIds`. |
 | `adaptlypost_resolve_linkedin_organization` | Look up a LinkedIn company page by its URL or vanity name and return the `mention` to paste into a LinkedIn post. |
+| `adaptlypost_search_linkedin_followers` | Search the people who follow a LinkedIn company page, by name or profile URL, and return the `mention` to paste into a LinkedIn post from that page. |
 | `adaptlypost_upload_media` | Upload files from `mediaDirs` or public URLs, returns public media URLs. Needs approval. |
 | `adaptlypost_create_post` | Draft, schedule, or publish one post across any set of accounts. `mode` is required; SCHEDULE and PUBLISH_NOW need approval. |
 | `adaptlypost_validate_post` | Check a post without creating it. Takes the same parameters as `adaptlypost_create_post` and returns each account's status, the issues to fix and what only the platform can decide. Needs no approval. |
@@ -388,6 +389,17 @@ To mention a LinkedIn company page, call
 vanity name only, so ask the user for the page URL when you don't know it. When
 the post also goes to other platforms, put the mention in `platformTexts` for
 `LINKEDIN`, since other platforms show the syntax as raw text.
+
+A post from a LinkedIn company page can also mention a person. Call
+`adaptlypost_search_linkedin_followers` with the page's account id and part of
+the person's name, or their profile URL
+(`https://www.linkedin.com/in/<handle>/`), and paste the `mention` it returns,
+such as `@[Bry Bernabe](urn:li:person:aBc_12-xY)`. A name search finds only
+people who follow the page. A profile URL finds anyone but returns no name, so
+write `@[Full Name](urn:li:person:<id>)` with the full name exactly as their
+profile shows it. A page connected before follower search existed fails with
+`linkedin_follower_mentions_reconnect_required` until the user reconnects it
+once.
 
 `threadReplies` turns the post into a thread on X, Threads, Bluesky or
 Mastodon: the post opens it, and each text goes out from the same account as a

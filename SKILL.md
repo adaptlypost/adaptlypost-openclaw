@@ -2,7 +2,7 @@
 name: adaptlypost
 description: Schedule, publish and review social posts through the AdaptlyPost API on Instagram, X (Twitter), Bluesky, Mastodon, TikTok, Threads, LinkedIn, Facebook, Pinterest, YouTube, Google Business Profile, Telegram, Tumblr, WordPress, Reddit and Snapchat accounts connected to AdaptlyPost, read their analytics, and read and answer the comments, mentions, direct messages and Google reviews they receive. Use only when the user has an AdaptlyPost account and asks to draft, schedule, publish, edit, label or delete a post on those accounts, add one to a posting queue, plan a post they publish by hand and mark it posted, upload media for such a post, pause, resume or delete a recurring post, list, re-check, disconnect or move the connected accounts to another workspace, check a post's status, create a link for someone else to connect an account, create or delete a workspace, list or remove members, send, list or revoke an invitation, register a webhook at a URL they give, ask about views, likes, comments, followers or top posts on them, or read, reply to, hide, like or delete comments, mentions, messages and reviews in the AdaptlyPost inbox. Every live post edit, reply, message, review reply, hide, delete, disconnect, account move, connect link, webhook, workspace deletion, member removal and invitation needs the user's explicit yes first. Do not use for writing captions without posting, general social media advice, or accounts that are not connected to AdaptlyPost.
 homepage: https://adaptlypost.com
-version: 1.48.0
+version: 1.49.0
 required_environment_variables:
   - name: ADAPTLYPOST_API_KEY
     prompt: AdaptlyPost API key
@@ -1013,6 +1013,27 @@ curl -s -G -H "Authorization: Bearer $ADAPTLYPOST_API_KEY" \
 
 LinkedIn matches the exact vanity name only, so this is not a search: `acm` or a company name with spaces finds nothing, and the answer is `{ "organization": null }`. Ask the user for the page URL when you don't know the vanity name. Needs `accounts.read`, and posts nothing. Errors carry a `code` in the body: `400` `linkedin_organization_query_invalid` when the query is neither a page URL nor a vanity name and `400` `linkedin_organization_lookup_unavailable` when no LinkedIn account of the workspace could run the lookup. For the last one, tell the user to connect or reconnect a LinkedIn account in AdaptlyPost, ideally a company page they administer.
 
+### LinkedIn followers
+
+A post from a LinkedIn company page can mention (tag) a person. Search the people who follow the page, with the page's account `id` from `GET /social-accounts`:
+
+```bash
+curl -s -G -H "Authorization: Bearer $ADAPTLYPOST_API_KEY" \
+  --data-urlencode "query=Bry Bernabe" \
+  "https://post.adaptlypost.com/post/api/v1/social-accounts/ACCOUNT_ID/linkedin-followers"
+```
+
+`query` (up to 300 characters) is part of a follower's name or a LinkedIn profile URL (`https://www.linkedin.com/in/<handle>/`). A name needs at least 3 characters, no digits and at most one space, and at least 6 characters when it holds a dot or a space. Returns `{ "followers": [{ "id", "urn", "firstName", "lastName", "headline", "mention" }] }`, for example `"mention": "@[Bry Bernabe](urn:li:person:aBc_12-xY)"`. Paste `mention` into the LinkedIn text as it is, and put it in `platformTexts` for `LINKEDIN` when the post also goes to other platforms.
+
+A name search finds only people who follow the page, and `followers` is empty when nobody matches. A profile URL finds the person whether or not they follow, but returns only `id` and `urn`, with the name fields and `mention` set to `null`. Then write `@[Full Name](urn:li:person:<id>)` yourself, with the full name exactly as their profile shows it, or LinkedIn posts it as plain text. Ask the user for that name when you don't know it.
+
+Only a company page account can search. A personal LinkedIn profile, another platform or an unknown `id` gets `404`. Needs `accounts.read`, and posts nothing. Errors carry a `code` in the body:
+
+- `400` `linkedin_follower_query_invalid`: the query breaks the rules above. Fix it; don't send it again as it is
+- `403` `linkedin_follower_mentions_reconnect_required`: the page was connected before AdaptlyPost asked LinkedIn for follower access. Tell the user to reconnect the page once in AdaptlyPost, then try again
+- `403` `linkedin_follower_search_forbidden`: LinkedIn refused, usually because the member who connected the page is no longer one of its admins. Tell the user to reconnect the page as an admin
+- `503` `linkedin_follower_search_unavailable`: LinkedIn failed or timed out. Try again later
+
 ### Labels
 
 To file a post under a label, for example one label per brand, list the labels of the workspace:
@@ -1078,6 +1099,7 @@ All optional, and each takes at most one entry per platform. A platform the fiel
 - `facebookConfigs[].imageLayout: "CAROUSEL"` with `carouselCards`: swipeable cards instead of a photo grid, each opening its own link. Send one card per image, in the same order as `mediaUrls`: `{ "link": "https://example.com/a", "title": "Shoes", "description": "New in" }` (`link` required, `title` max 100, `description` max 200). Needs 2 to 5 images, no videos and `postType: FEED`, or the API returns `400`. Facebook shows the card image and title only for links to a website the Page owns; any other link makes the post fail with a message saying so. Leave `imageLayout` out for the usual photo grid.
 - `facebookConfigs[].link` and `linkedinConfigs[].link`: destination URL for a link card on a text post (http or https, max 2048 chars); the caption is posted as-is, so the URL does not have to be in the text, and UTM parameters are kept. The card shows the page's Open Graph image, title and description and opens this URL. On Facebook it takes precedence over `textFormatPresetId` (the text background is skipped); on LinkedIn it is ignored when `reshareOf` is set. Only for `contentType: TEXT` posts with no media: anything else returns `400` with the issue code `LINK_CARD_TEXT_ONLY`, and a link to a private or internal address returns `LINK_CARD_NOT_PUBLIC`. Without `link`, the first URL in the text becomes the card as before. If the platform refuses the card, or LinkedIn finds no preview, the post goes out as plain text with the URL after the caption. The platform entry reads it back as `facebookLink` or `linkedinLink`.
 - LinkedIn company mentions: write `@[Page Name](urn:li:organization:<id>)` in `text` or a LinkedIn `platformTexts` entry, with the page name exactly as LinkedIn shows it. Get the ready-made mention from `GET /linkedin-organizations/lookup` with the page URL or vanity name (see [LinkedIn company pages](#linkedin-company-pages)).
+- LinkedIn person mentions: write `@[Full Name](urn:li:person:<id>)` in `text` or a LinkedIn `platformTexts` entry, with the full name exactly as the person's profile shows it. Get the ready-made mention from `GET /social-accounts/:id/linkedin-followers` on a company page account (see [LinkedIn followers](#linkedin-followers)).
 - `linkedinConfigs[].reshareOf`: reshare a LinkedIn post from the account, with the post text as the commentary. Takes a `urn:li:share:` or `urn:li:ugcPost:` URN (such as a `platformPostId` from `/results`) or a `https://www.linkedin.com/feed/update/<urn>` link; `urn:li:activity:` links are refused. The post's media is not attached on that account.
 - `twitterConfigs[].quoteOf`: quote one of the X account's own posts, with the post text as the commentary: a `https://x.com/<handle>/status/<id>` link or the numeric id. X only lets an account quote its own posts or posts that mention it, so a link naming another handle is refused before posting. The text is required and the post's media is not attached. Bulk items take it too.
 - `accountIds`: account `id`s from `/social-accounts` (manual channels included) that AdaptlyPost sorts into `platforms` and the per-platform connection lists for you, instead of or alongside them. `POST /social-posts` only.
@@ -1164,6 +1186,7 @@ Upload 1-20 files per request. Keep the file extension in `fileName`: a post rea
 - To add a YouTube video to a playlist, list the channel's playlists with `GET /social-accounts/:id/youtube-playlists`, match the one the user named or ask which one, and pass its `id` as `playlistId` in `youtubeConfigs`.
 - To put a label on a post, list the labels with `GET /labels`, match the one the user named or ask which one, and pass its `id` in `labelIds`. To change the labels of an existing post in any status, send them to `PUT /social-posts/:id/labels`. When no label has that name, create it with `POST /labels`, asking the user for a color if they did not give one.
 - To mention a LinkedIn company page, call `GET /linkedin-organizations/lookup` with the page URL or vanity name and paste the `mention` it returns. Ask for the page URL when you don't know the vanity name, since a partial name finds nothing.
+- To mention a person in a post from a LinkedIn company page, call `GET /social-accounts/:id/linkedin-followers` with part of their name or their profile URL and paste the `mention` of the right match. When several people match, ask the user which one.
 - For carousels, upload multiple files and include all public URLs in `mediaUrls`.
 - Use `platformTexts` to customize text per platform when cross-posting.
 - A recurring post repeats the same text, which X and LinkedIn reject as a duplicate. Put spintax such as `{Hi|Hello}` in the text so each post differs.

@@ -27,7 +27,7 @@ Which permission each endpoint needs:
 | `DELETE /social-posts/:id` on a post that is not a `DRAFT`; `DELETE /recurring-posts/:id` | `posts.delete` | admin, editor |
 | Any write on a post or recurring post another member created | the row above, plus `posts.others` | admin, editor |
 | `POST /upload-urls` | `media.upload` | admin, editor, contributor |
-| `GET /social-accounts`, `GET /linkedin-organizations/lookup` | `accounts.read` | all |
+| `GET /social-accounts`, `GET /linkedin-organizations/lookup`, `GET /social-accounts/:id/linkedin-followers` | `accounts.read` | all |
 | `GET /social-accounts/:id/instagram-audio`, `GET /social-accounts/:id/pinterest-boards`, `GET /social-accounts/:id/reddit-subreddits`, `GET /social-accounts/:id/youtube-playlists`, `GET /social-accounts/:id/wordpress-categories`, `POST /social-posts/validate`, `POST /social-posts/bulk/validate` | `posts.draft` | admin, editor, contributor |
 | `POST /social-accounts/:id/check`, `DELETE /social-accounts/:id`, `POST /connect-links`, `DELETE /connect-links/:token` | `accounts.manage` | admin |
 | `GET /social-accounts/:id/move-preview`, `POST /social-accounts/:id/move` | `accounts.manage`, and the key's creator must be an organization owner or admin | admin |
@@ -353,6 +353,42 @@ Errors carry a `code` in the body:
 - `400` `linkedin_organization_query_invalid`: the query is neither a page URL nor a vanity name
 - `400` `linkedin_organization_lookup_unavailable`: no LinkedIn account of the workspace could run the lookup. Tell the user to connect or reconnect a LinkedIn account, ideally a company page they administer
 
+### GET /social-accounts/:id/linkedin-followers
+
+Search the people who follow a LinkedIn company page so a post from that page can mention one of them. `:id` is the company page account `id` from `/social-accounts`. Needs `accounts.read`. Read-only.
+
+**Query parameters:**
+
+- `query` (string, required, up to 300 characters): part of a follower's name (at least 3 characters, no digits, at most one space, and at least 6 characters when it holds a dot or a space) or a LinkedIn profile URL (`https://www.linkedin.com/in/<handle>/`)
+
+**Response:**
+
+```json
+{
+  "followers": [
+    {
+      "id": "aBc_12-xY",
+      "urn": "urn:li:person:aBc_12-xY",
+      "firstName": "Bry",
+      "lastName": "Bernabe",
+      "headline": "Growth at Example",
+      "mention": "@[Bry Bernabe](urn:li:person:aBc_12-xY)"
+    }
+  ]
+}
+```
+
+`firstName`, `lastName`, `headline` and `mention` can be `null`. Paste `mention` into the LinkedIn text as it is. When the post also goes to other platforms, put it in `platformTexts` for `LINKEDIN`, since other platforms show the syntax as raw text.
+
+A name search finds only people who follow the page, and `followers` is empty when nobody matches. A profile URL finds the person whether or not they follow, and returns one entry with only `id` and `urn`, so `mention` is `null`. Write `@[Full Name](urn:li:person:<id>)` with the full name exactly as their profile shows it, or LinkedIn posts it as plain text.
+
+Returns `404` when the account is not found or is not a LinkedIn company page in this workspace. Other errors carry a `code` in the body:
+
+- `400` `linkedin_follower_query_invalid`: the query breaks the rules above. Fix it instead of sending it again
+- `403` `linkedin_follower_mentions_reconnect_required`: the page was connected before AdaptlyPost asked LinkedIn for follower access. Tell the user to reconnect the page once, then try again
+- `403` `linkedin_follower_search_forbidden`: LinkedIn refused, usually because the member who connected the page is no longer one of its admins. Tell the user to reconnect the page as an admin
+- `503` `linkedin_follower_search_unavailable`: LinkedIn failed or timed out. Try again later
+
 ### GET /social-accounts/:id/wordpress-categories
 
 List the categories of a WordPress site, sorted by name. `:id` is the WordPress account `id` from `/social-accounts`. Needs `posts.draft`.
@@ -450,7 +486,7 @@ A draft (`saveAsDraft: true`) needs `posts.draft`, with or without a planned dat
 **Optional fields:**
 
 - `accountIds` (string[]): Account `id`s (or Facebook `pageId`s) from `/social-accounts`, manual channels included. AdaptlyPost adds each account's platform to `platforms` and its id to the matching connection id list, so you can send these instead of `platforms` and the per-platform lists, or alongside them. An id that is not connected to the workspace returns `400`. `POST /social-posts` only
-- `text` (string): Default post text for all platforms. On LinkedIn, mention a company page with `@[Page Name](urn:li:organization:<id>)`, using the page name exactly as LinkedIn shows it; `GET /linkedin-organizations/lookup` returns the ready-made mention
+- `text` (string): Default post text for all platforms. On LinkedIn, mention a company page with `@[Page Name](urn:li:organization:<id>)`, using the page name exactly as LinkedIn shows it; `GET /linkedin-organizations/lookup` returns the ready-made mention. Mention a person with `@[Full Name](urn:li:person:<id>)`, using the full name exactly as their profile shows it; on a company page account, `GET /social-accounts/:id/linkedin-followers` returns the ready-made mention
 - `platformTexts` (array): Per-platform text overrides. Each: `{ "platform": "TWITTER", "text": "..." }`. The LinkedIn mention syntax works here too
 - `mediaUrls` (string[]): Public URLs of uploaded media files
 - `mediaAltTexts` (string[]): Alt text for each image, in the same order as `mediaUrls` (max 1000 characters each; use `""` to skip an image). Sent to X, Bluesky, Mastodon, Tumblr, WordPress, LinkedIn, Facebook, Instagram and Threads. Pinterest uses the first one, cut to 500 characters, on image, carousel and video Pins. TikTok, YouTube, Google Business Profile and Telegram ignore it, and so do videos on the other platforms
