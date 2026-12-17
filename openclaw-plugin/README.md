@@ -44,7 +44,12 @@ schedule, publish or retry; give it an Editor token only when the agent itself
 must publish. The plugin reads `GET /me` once per token before it asks you to
 approve a scheduled or live post. When the token cannot do what the agent asked,
 the prompt says so up front and approving saves the post as a draft instead, for
-you to publish in the AdaptlyPost app. A retry with such a token is refused
+you to publish in the AdaptlyPost app. In a workspace that requires approval
+(`workspace.requiresApproval` in `GET /me`), the plugin sends the post as asked,
+from any token, Contributor tokens included: the prompt says AdaptlyPost will
+hold it as a draft for an Admin or Editor to approve, and nothing goes out
+before then. A recurring post is refused there before the prompt, because
+AdaptlyPost refuses it. A retry with a draft-only token is refused
 before it reaches you. When AdaptlyPost itself answers `403 permission_denied`,
 the agent sees the server's message, the missing permission and the token's
 role, and is told to stop rather than retry. When the member who created the

@@ -681,8 +681,12 @@ function requireFullPrompt(title: string, lines: string[], ifTooLong: string): s
   return description;
 }
 
+function holdsForApproval(me: KeyCapabilities | undefined): boolean {
+  return me?.workspace?.requiresApproval === true;
+}
+
 function refusedAction(me: KeyCapabilities | undefined, publishNow: boolean): string | undefined {
-  if (!me) return undefined;
+  if (!me || holdsForApproval(me)) return undefined;
   if (publishNow && !me.can.publish) return "publish";
   if (!publishNow && !me.can.schedule) return "schedule";
   return undefined;
@@ -772,8 +776,14 @@ async function describePost(cfg: PluginConfig, params: Record<string, unknown>):
   }
 
   const publishNow = params.mode === "PUBLISH_NOW";
+  const heldForApproval = holdsForApproval(me);
   const refused = refusedAction(me, publishNow);
   const recurrence = recurrenceOf(params);
+  if (heldForApproval && recurrence) {
+    throw new Error(
+      "This workspace requires approval, and AdaptlyPost refuses a recurring post there with 400, so nothing was created. Create single posts instead, or save one with mode DRAFT.",
+    );
+  }
   if (refused && recurrence && me) {
     throw new Error(
       `${roleHolder(me)} cannot schedule, and a recurring post cannot be saved as a draft, so nothing was created. Save a single post with mode DRAFT instead, or ask a workspace member with an Editor or Admin role to set up the repeat in the AdaptlyPost app.`,
@@ -782,15 +792,22 @@ async function describePost(cfg: PluginConfig, params: Record<string, unknown>):
   const accountCount = `${targets.length} account${targets.length === 1 ? "" : "s"}`;
   const title = refused
     ? `Key cannot ${refused}: save as draft for ${accountCount}?`
-    : `${publishNow ? "Publish now" : recurrence ? "Schedule a recurring post" : "Schedule a post"} to ${accountCount}`;
+    : `${publishNow ? "Publish now" : recurrence ? "Schedule a recurring post" : "Schedule a post"} to ${accountCount}${heldForApproval ? ", once approved" : ""}`;
   const media = stringArray(params.mediaUrls).map(fileName);
   const altTextCount = stringArray(params.mediaAltTexts).filter((altText) => altText.trim()).length;
   const timing = publishNow
-    ? "Publishes immediately and cannot be recalled."
+    ? heldForApproval
+      ? "Publishes as soon as it is approved, and cannot be recalled after that."
+      : "Publishes immediately and cannot be recalled."
     : queue
       ? queueTiming(queue, params.queuePosition === "FIRST")
       : `${recurrence ? "First post" : "Scheduled for"} ${String(body.scheduledAt)}${nonEmpty(params.timezone) ? ` (${params.timezone})` : ""}.`;
   const lines = [
+    ...(heldForApproval
+      ? [
+          "This workspace requires approval: AdaptlyPost saves the post as a draft waiting for an Admin or Editor to approve it, and nothing goes out before then.",
+        ]
+      : []),
     refused && me
       ? `AdaptlyPost will refuse to ${refused}. ${roleHolder(me)} cannot ${refused}. Approve to save the post below as a draft for a workspace member to ${refused}; deny to do nothing.`
       : timing,
@@ -816,7 +833,7 @@ async function describePost(cfg: PluginConfig, params: Record<string, unknown>):
       lines,
       "Save it with mode DRAFT and let the user review and publish it in the AdaptlyPost app, or post to fewer accounts per call.",
     ),
-    severity: refused ? "warning" : publishNow ? "critical" : "warning",
+    severity: refused || heldForApproval ? "warning" : publishNow ? "critical" : "warning",
     scope: {
       kind: "external-post",
       target: platforms.map((platform) => PLATFORM_LABELS[platform] ?? platform).join(", "),

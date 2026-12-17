@@ -250,7 +250,7 @@ function describeApiError(
 export type KeyCapabilities = {
   tokenType: string;
   tokenName?: string | null;
-  workspace: { id: string; name?: string | null };
+  workspace: { id: string; name?: string | null; requiresApproval?: boolean };
   role: { key: string; name: string };
   issuerRole?: string | null;
   permissions: string[];
