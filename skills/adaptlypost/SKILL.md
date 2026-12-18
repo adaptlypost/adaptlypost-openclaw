@@ -2,7 +2,7 @@
 name: adaptlypost
 description: Schedule, publish and review social posts through the AdaptlyPost API on Instagram, X (Twitter), Bluesky, Mastodon, TikTok, Threads, LinkedIn, Facebook, Pinterest, YouTube, Google Business Profile, Telegram, Tumblr, WordPress, Reddit and Snapchat accounts connected to AdaptlyPost, read their analytics, and read and answer the comments, mentions, direct messages and Google reviews they receive. Use only when the user has an AdaptlyPost account and asks to draft, schedule, publish, edit, label or delete a post on those accounts, add one to a posting queue, plan a post they publish by hand and mark it posted, upload media for such a post, pause, resume or delete a recurring post, list, re-check, disconnect or move the connected accounts to another workspace, check a post's status, create a link for someone else to connect an account, create or delete a workspace, list or remove members, send, list or revoke an invitation, register a webhook at a URL they give, ask about views, likes, comments, followers or top posts on them, or read, reply to, hide, like or delete comments, mentions, messages and reviews in the AdaptlyPost inbox. Every live post edit, reply, message, review reply, hide, delete, disconnect, account move, connect link, webhook, workspace deletion, member removal and invitation needs the user's explicit yes first. Do not use for writing captions without posting, general social media advice, or accounts that are not connected to AdaptlyPost.
 homepage: https://adaptlypost.com
-version: 1.51.0
+version: 1.52.0
 required_environment_variables:
   - name: ADAPTLYPOST_API_KEY
     prompt: AdaptlyPost API key
@@ -519,7 +519,7 @@ curl -s -H "Authorization: Bearer $ADAPTLYPOST_API_KEY" \
   "https://post.adaptlypost.com/post/api/v1/analytics/posts?from=2026-08-01&to=2026-08-31&sortBy=VIEWS&limit=5"
 ```
 
-Per-post metrics for posts published in the window, `{ "posts", "total", "page", "limit", "hasMore" }`. `sortBy` is `VIEWS`, `LIKES`, `COMMENTS`, `SHARES`, `SAVES`, `CLICKS`, `IMPRESSIONS`, `ENGAGEMENT_RATE` or `PUBLISHED_AT` (the default). Each post carries `platform`, `publishedAt`, `title`, `permalink`, `accountName` and `metrics`; posts published outside AdaptlyPost are included with `postId: null`. This is performance, not delivery: step 10 answers "did it publish", this answers "how did it do".
+Per-post metrics for posts published in the window, `{ "posts", "total", "page", "limit", "hasMore" }`. `sortBy` is `VIEWS`, `LIKES`, `COMMENTS`, `SHARES`, `SAVES`, `CLICKS`, `OUTBOUND_CLICKS`, `IMPRESSIONS`, `ENGAGEMENT_RATE` or `PUBLISHED_AT` (the default). Each post carries `platform`, `publishedAt`, `title`, `permalink`, `accountName` and `metrics`; posts published outside AdaptlyPost are included with `postId: null`. On Pinterest, `metrics.outboundClicks` counts the clicks to the pin's link. `clicks` already includes them, so pin clicks are `clicks` minus `outboundClicks`. This is performance, not delivery: step 10 answers "did it publish", this answers "how did it do".
 
 Also available: `/analytics/timeseries?granularity=DAILY|WEEKLY|MONTHLY` for a trend, `/analytics/platform-breakdown` to compare platforms (read `supportedMetrics` before comparing), `/analytics/top-posts` for the top `limit` without pagination, and `/analytics/discovered-posts` for posts found on the accounts that AdaptlyPost did not publish.
 

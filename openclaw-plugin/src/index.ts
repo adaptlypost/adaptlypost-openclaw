@@ -135,6 +135,7 @@ const AnalyticsSortMetric = Type.Union([
   Type.Literal("SHARES"),
   Type.Literal("SAVES"),
   Type.Literal("CLICKS"),
+  Type.Literal("OUTBOUND_CLICKS"),
   Type.Literal("IMPRESSIONS"),
   Type.Literal("ENGAGEMENT_RATE"),
   Type.Literal("PUBLISHED_AT"),
@@ -1810,7 +1811,7 @@ export default definePluginEntry({
       name: "adaptlypost_post_analytics",
       label: "AdaptlyPost: per-post analytics",
       description:
-        "Per-post metrics for posts published inside a date window, sorted by a metric or by publish date, paginated. Use it for 'top posts', 'which post got the most comments' and 'how did post X do'. Returns { posts, total, page, limit, hasMore }; each post has platform, publishedAt, title, permalink, connectionId, accountName and metrics { views, likes, comments, shares, saves, clicks, impressions, reach, engagementRate }, with null for metrics the platform does not report. Posts published outside AdaptlyPost are included with postId null. Google Business Profile posts are listed with every metric null, because Google reports only location-level impressions. Sort by VIEWS with a small limit for a top list; PUBLISHED_AT (default) for a chronological review.",
+        "Per-post metrics for posts published inside a date window, sorted by a metric or by publish date, paginated. Use it for 'top posts', 'which post got the most comments' and 'how did post X do'. Returns { posts, total, page, limit, hasMore }; each post has platform, publishedAt, title, permalink, connectionId, accountName and metrics { views, likes, comments, shares, saves, clicks, impressions, reach, engagementRate, plus outboundClicks on Pinterest }, with null for metrics the platform does not report. On Pinterest clicks is pin clicks plus outbound clicks, and outboundClicks counts only the clicks to the pin link, so pin clicks are clicks minus outboundClicks. Posts published outside AdaptlyPost are included with postId null. Google Business Profile posts are listed with every metric null, because Google reports only location-level impressions. Sort by VIEWS with a small limit for a top list; PUBLISHED_AT (default) for a chronological review.",
       parameters: Type.Object({
         ...AnalyticsRangeFields,
         sortBy: Type.Optional(AnalyticsSortMetric),

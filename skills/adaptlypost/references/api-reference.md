@@ -1836,7 +1836,7 @@ One row per platform with data in the workspace. Compare two platforms only on m
 
 ### GET /analytics/posts
 
-Extra parameters: `sortBy` (`VIEWS`, `LIKES`, `COMMENTS`, `SHARES`, `SAVES`, `CLICKS`, `IMPRESSIONS`, `ENGAGEMENT_RATE`, or `PUBLISHED_AT`, the default), `page` (from 1), `limit` (1-100, default 20).
+Extra parameters: `sortBy` (`VIEWS`, `LIKES`, `COMMENTS`, `SHARES`, `SAVES`, `CLICKS`, `OUTBOUND_CLICKS`, `IMPRESSIONS`, `ENGAGEMENT_RATE`, or `PUBLISHED_AT`, the default), `page` (from 1), `limit` (1-100, default 20).
 
 ```json
 {
@@ -1852,7 +1852,7 @@ Extra parameters: `sortBy` (`VIEWS`, `LIKES`, `COMMENTS`, `SHARES`, `SAVES`, `CL
       "permalink": "https://www.instagram.com/p/…",
       "connectionId": "cmlxmnxn20006hzpzvo291ckg",
       "accountName": "adaptlypost",
-      "metrics": { "views": 9120, "likes": 410, "comments": 38, "shares": 22, "saves": 61, "clicks": null, "impressions": 10230, "reach": 8540, "engagementRate": 5.15 }
+      "metrics": { "views": 9120, "likes": 410, "comments": 38, "shares": 22, "saves": 61, "clicks": null, "outboundClicks": null, "impressions": 10230, "reach": 8540, "engagementRate": 5.15 }
     }
   ],
   "total": 42,
@@ -1862,7 +1862,7 @@ Extra parameters: `sortBy` (`VIEWS`, `LIKES`, `COMMENTS`, `SHARES`, `SAVES`, `CL
 }
 ```
 
-Includes posts published through AdaptlyPost and posts discovered on the accounts; discovered posts have `postId` and `postPlatformId` set to `null`. `postId` is the id for `GET /social-posts/:id`, `postPlatformId` is the `platformId` from `/social-posts/:id/results`, and `connectionId` is the account `id` from `/social-accounts`. A metric the platform does not report is `null`. YouTube videos also carry `engagedViews` (views that played past the first frame), `averageViewDurationSeconds` and `averageViewPercentage` in `metrics`, `null` until YouTube Analytics reports the video, which lags a few days.
+Includes posts published through AdaptlyPost and posts discovered on the accounts; discovered posts have `postId` and `postPlatformId` set to `null`. `postId` is the id for `GET /social-posts/:id`, `postPlatformId` is the `platformId` from `/social-posts/:id/results`, and `connectionId` is the account `id` from `/social-accounts`. A metric the platform does not report is `null`. `outboundClicks` is Pinterest only: the clicks to the pin's link, already included in `clicks`, so pin clicks are `clicks` minus `outboundClicks`. YouTube videos also carry `engagedViews` (views that played past the first frame), `averageViewDurationSeconds` and `averageViewPercentage` in `metrics`, `null` until YouTube Analytics reports the video, which lags a few days.
 
 ### GET /analytics/top-posts
 
@@ -2009,7 +2009,7 @@ The full OpenAPI 3 spec, and the one endpoint that needs no authentication, so M
 `DAILY`, `WEEKLY`, `MONTHLY`
 
 **AnalyticsSortMetric:**
-`VIEWS`, `LIKES`, `COMMENTS`, `SHARES`, `SAVES`, `CLICKS`, `IMPRESSIONS`, `ENGAGEMENT_RATE`, `PUBLISHED_AT`
+`VIEWS`, `LIKES`, `COMMENTS`, `SHARES`, `SAVES`, `CLICKS`, `OUTBOUND_CLICKS`, `IMPRESSIONS`, `ENGAGEMENT_RATE`, `PUBLISHED_AT`
 
 **AnalyticsSyncJobStatus:**
 `IDLE`, `QUEUED`, `SYNCING`, `FAILED`
