@@ -1,0 +1,33 @@
+SKILL.md
+  s_0a5295bc18ccfb::t_ce855e1de298b7 5,522
+openclaw-plugin/openclaw.plugin.json
+  s_0a5295bc18ccfb::t_8f9dd82e159c4a 5
+openclaw-plugin/package-lock.json
+  s_0a5295bc18ccfb::t_db62bcf296d4fa 3,9
+openclaw-plugin/package.json
+  s_0a5295bc18ccfb::t_1f02fdf316509f 3
+openclaw-plugin/src/index.ts
+  s_0a5295bc18ccfb::t_e0282fcfd791c6 138,1814
+references/api-reference.md
+  s_0a5295bc18ccfb::t_c23dde42760bcd 1839,1855,1865,2012
+skills/adaptlypost/SKILL.md
+  s_0a5295bc18ccfb::t_846994f76b32c7 5,522
+skills/adaptlypost/references/api-reference.md
+  s_0a5295bc18ccfb::t_5382a70b9b194d 1839,1855,1865,2012
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bfe5665f59ef74f7bb7ca7147b9c6effa6027649",
+  "prompts": {},
+  "sessions": {
+    "s_0a5295bc18ccfb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8f054121-e1f1-447a-9eac-c0761b6f9f6e",
+        "model": "unknown"
+      },
+      "human_author": "Taras Shynkarenko <contact@tarasshynkarenko.com>"
+    }
+  }
+}
