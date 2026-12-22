@@ -197,6 +197,8 @@ Needs `contentType: VIDEO`, a `postType` other than `STORY`, and an account whos
       "madeForKids": false,
       "aiGenerated": false,
       "defaultAudioLanguage": "pt-BR",
+      "captionUrl": "https://.../captions.srt",
+      "captionLanguage": "pt-BR",
       "categoryId": "22",
       "playlistId": "PLxxxxxxxx",
       "scheduleOnYouTube": false
@@ -218,6 +220,8 @@ Needs `contentType: VIDEO`, a `postType` other than `STORY`, and an account whos
 | `madeForKids` | boolean | no | COPPA compliance flag |
 | `aiGenerated` | boolean | no | Disclose altered or synthetic content, such as an AI voice, an AI avatar or realistic footage that was generated or edited. YouTube shows its "Altered or synthetic content" label on the video. Sets `status.containsSyntheticMedia`. Omit it or send `false` for no label. Works on videos and Shorts |
 | `defaultAudioLanguage` | string or null | no | Language spoken in the video's original audio, as a BCP-47 tag such as `en`, `pt-BR` or `es-419` (max 35 chars), so YouTube does not treat it as another language. `null` clears a saved value. Does not turn off YouTube's automatic dubbing |
+| `captionUrl` | string or null | no | Public URL of an SRT or VTT caption file (max 10 MB), usually the `publicUrl` from `POST /upload-urls`. Send it with `captionLanguage`; one without the other returns `400`. Added right after the video uploads, `scheduleOnYouTube` included. A caption YouTube refuses leaves the video published without it. `null` clears a saved caption |
+| `captionLanguage` | string or null | no | Language of the caption file, such as `en` or `pt-BR` (max 35 chars). Required with `captionUrl` |
 | `categoryId` | string | no | YouTube category ID |
 | `playlistId` | string | no | Playlist `id` from `GET /social-accounts/:id/youtube-playlists`; the video is added to it after publishing. A playlist belongs to one channel |
 | `scheduleOnYouTube` | boolean | no | Upload the video 48 hours before `scheduledAt` (at once when `scheduledAt` is closer), as a private video with YouTube's own publish time set to `scheduledAt`. YouTube publishes it at that time, so the user can set up Test & Compare in YouTube Studio first. Needs `privacyStatus` `public` or unset (else `400` `YOUTUBE_SCHEDULE_REQUIRES_PUBLIC`) and no `recurrence` (else `400` `YOUTUBE_SCHEDULE_NOT_RECURRING`). With `scheduledAt` less than 15 minutes ahead the video uploads at `scheduledAt` as usual. Once `youtubeScheduledVideoId` is set, the post cannot be updated, unscheduled or published early (`409`); delete it and schedule it again. Deleting before `scheduledAt` also deletes the video from YouTube, and a refusal from YouTube returns `502` with the post kept |
@@ -533,7 +537,7 @@ These platforms use only connection ID arrays, plus `twitterConfigs` for an X qu
 ### X (Twitter)
 
 - Uses `twitterConnectionIds` array; `twitterConfigs` only for `quoteOf` and `aiGenerated`
-- Character limit: 280
+- Character limit: 280, where an emoji or a Chinese, Japanese or Korean character counts as 2, and a link kept clickable with `twitterKeepLinks` as 23
 - Up to 20 images per post, or one video. Images and a video can't share a post
 - Links in X text are broken by default (`example.com` becomes `example. com`) because X charges over 10 times more for a post with a link. Top-level `twitterKeepLinks: true` keeps them clickable on any plan, and each X post or reply that keeps a link costs 20 credits. An X post without a kept link is free, except on AppSumo lifetime deals, where it costs 2 credits
 - Top-level `threadReplies` with `platform: TWITTER` turns the post into a thread of up to 25 replies, 280 characters each (more on X Premium), with up to 4 images per reply. Thread replies are not retried on X, and each reply is billed like any X post

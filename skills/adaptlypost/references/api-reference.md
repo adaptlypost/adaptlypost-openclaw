@@ -97,6 +97,7 @@ Platform values: `TIKTOK`, `INSTAGRAM`, `FACEBOOK`, `TWITTER`, `YOUTUBE`, `LINKE
 - Bluesky `username` is the handle (e.g., `user.bsky.social`)
 - Mastodon `username` is the full handle with the server (e.g., `user@mastodon.social`)
 - Google Business Profile accounts (`GOOGLE_BUSINESS`) are business locations: `displayName` is the location title and `username` is empty. Pass the `id` in `googleBusinessConnectionIds`
+- LinkedIn accounts carry `supportsLinkedInFollowerSearch`: `true` for a company page, whose followers [GET /social-accounts/:id/linkedin-followers](#get-social-accountsidlinkedin-followers) can search, and `false` for a personal profile
 - Instagram accounts carry `supportsInstagramAudio`: `true` when the account was connected through Facebook, which adding Instagram audio to Reels needs
 - Telegram accounts (`TELEGRAM`) are channels and groups: `displayName` is the chat title, `username` is the public @username without the `@` (empty for a private chat) and `avatarUrl` is empty. Pass the `id` in `telegramConnectionIds`. The API cannot connect a Telegram chat; the user adds the AdaptlyPost bot to the chat and sends it the connect code from the Connectors page in the app
 - Tumblr accounts (`TUMBLR`) are blogs; pass the `id` in `tumblrConnectionIds`
@@ -559,7 +560,7 @@ Each entry takes `platform`, `text`, an optional `mediaUrls` and an optional `de
 | Platform | Posted as | Max characters |
 | --- | --- | --- |
 | `LINKEDIN` | comment | 1250 |
-| `TWITTER` | reply | 280 |
+| `TWITTER` | reply | 280, where an emoji or a Chinese, Japanese or Korean character counts as 2, and a link kept clickable with `twitterKeepLinks` as 23 |
 | `THREADS` | reply | 500 |
 | `BLUESKY` | reply | 300 |
 | `MASTODON` | reply | 500 |
@@ -591,7 +592,7 @@ Any other platform returns `400`, as does a platform the post does not go to, an
 
 | Platform | Max characters per reply |
 | --- | --- |
-| `TWITTER` | 280 (more on X Premium) |
+| `TWITTER` | 280 (more on X Premium), where an emoji or a Chinese, Japanese or Korean character counts as 2, and a link kept clickable with `twitterKeepLinks` as 23 |
 | `THREADS` | 500 |
 | `BLUESKY` | 300 |
 | `MASTODON` | 500 (or the instance's limit) |
@@ -777,7 +778,7 @@ Platform entry fields set by the newer request fields (absent when not used):
 - Image shape: `mediaAspectRatio`, `mediaAspectRatioFit`
 - Instagram: `instagramCollaborators`, `instagramUserTags` (each `{ username, x, y }`), `instagramAiGenerated` (the post carries the AI info label), `instagramUsername` (the handle it published from), `instagramAudioId`, `instagramAudioTitle`, `instagramAudioArtist`, `instagramAudioVolume`, `instagramVideoVolume`
 - Facebook: `facebookTextFormatPresetId`, `facebookImageLayout` (`GRID` or `CAROUSEL`), `facebookCarouselCards` (each with `link`, `title`, `description`), `facebookAiGenerated` (the post carries the AI info label; see `facebookConfigs[].aiGenerated`), `facebookLink` (the link card URL; see `facebookConfigs[].link`)
-- YouTube: `youtubeAiGenerated` (the video carries the altered or synthetic content label; see `youtubeConfigs[].aiGenerated`), `youtubeDefaultAudioLanguage`, `youtubeScheduleOnYouTube`, `youtubeScheduledVideoId` (the YouTube video uploaded ahead of `scheduledAt`; while it is set and the entry is not published, the post cannot be updated, unscheduled or published early)
+- YouTube: `youtubeAiGenerated` (the video carries the altered or synthetic content label; see `youtubeConfigs[].aiGenerated`), `youtubeDefaultAudioLanguage`, `youtubeCaptionUrl`, `youtubeCaptionLanguage`, `youtubeCaptionStatus` (`PENDING` until YouTube holds the caption, `ADDED` once it does, `FAILED` when it could not be added; absent when the video has no caption), `youtubeCaptionError`, `youtubeScheduleOnYouTube`, `youtubeScheduledVideoId` (the YouTube video uploaded ahead of `scheduledAt`; while it is set and the entry is not published, the post cannot be updated, unscheduled or published early)
 - X: `twitterKeepLinks`, `twitterQuoteOf` (the id of the X post this account quotes), `twitterAiGenerated` (the post carries the made-with-AI label; see `twitterConfigs[].aiGenerated`)
 - Threads: `threadsAiGenerated` (the post carries the AI info label; see `threadsConfigs[].aiGenerated`), `threadsTopicTag` (the post's topic, absent when it has none; see `threadsConfigs[].topicTag`)
 - Pinterest: `pinterestAiGenerated` (the Pin carries the AI modified label; see `pinterestConfigs[].aiGenerated`), `pinterestAiGeneratedPerson` (the Pin discloses an AI-generated person; see `pinterestConfigs[].aiGeneratedPerson`), `pinterestBoardSectionId` (the board section the Pin goes to)
@@ -974,6 +975,8 @@ Get presigned upload URLs for media files. Upload 1-20 files per request.
 - `application/vnd.openxmlformats-officedocument.presentationml.presentation` — PowerPoint document (LinkedIn `DOCUMENT` posts)
 - `application/msword` — Word 97-2003 document (LinkedIn `DOCUMENT` posts)
 - `application/vnd.openxmlformats-officedocument.wordprocessingml.document` — Word document (LinkedIn `DOCUMENT` posts)
+- `application/x-subrip` — SRT caption file (`youtubeConfigs[].captionUrl`)
+- `text/vtt` — VTT caption file (`youtubeConfigs[].captionUrl`)
 
 Keep the file extension in `fileName`: a post reads the file type from it.
 

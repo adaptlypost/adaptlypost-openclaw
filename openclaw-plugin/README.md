@@ -152,8 +152,8 @@ OpenClaw's plugin permission requests docs.
   anywhere else.
 - Local uploads must resolve, symlinks included, to a file inside `mediaDirs`.
   Hidden files and folders are skipped, and a file must really be a JPEG, PNG,
-  WebP, GIF, MP4 or QuickTime file, or a PDF, PPT, PPTX, DOC or DOCX document. The plugin checks its first bytes, not just the
-  name. The size limit is 50 MB per image and 1 GB per video.
+  WebP, GIF, MP4 or QuickTime file, or a PDF, PPT, PPTX, DOC or DOCX document, or an SRT or VTT caption file. The plugin checks its first bytes, not just the
+  name. The size limit is 50 MB per image, 1 GB per video and 10 MB per caption file.
 - URL uploads must be `https://` on port 443 without credentials. The plugin
   checks the addresses each connection actually uses, including after each of
   up to three redirects, against the loopback, private, link-local, CGNAT,

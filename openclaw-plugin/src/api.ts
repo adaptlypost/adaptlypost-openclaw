@@ -13,6 +13,7 @@ const MB = 1024 * 1024;
 const MAX_IMAGE_BYTES = 50 * MB;
 const MAX_VIDEO_BYTES = 1024 * MB;
 const MAX_DOCUMENT_BYTES = 100 * MB;
+const MAX_CAPTION_BYTES = 10 * MB;
 const MAX_REMOTE_BYTES = 250 * MB;
 const MAX_REDIRECTS = 3;
 const DOWNLOAD_TIMEOUT_MS = 120_000;
@@ -302,6 +303,8 @@ const MIME_BY_EXT: Record<string, string> = {
   ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   ".doc": "application/msword",
   ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".srt": "application/x-subrip",
+  ".vtt": "text/vtt",
 };
 
 const EXT_BY_MIME: Record<string, string> = {
@@ -316,10 +319,14 @@ const EXT_BY_MIME: Record<string, string> = {
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
   "application/msword": ".doc",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+  "application/x-subrip": ".srt",
+  "text/vtt": ".vtt",
 };
 
+const CAPTION_MIME_TYPES = new Set(["application/x-subrip", "text/vtt"]);
+
 export const SUPPORTED_MIME_TYPES = Object.keys(EXT_BY_MIME);
-const DOCUMENT_ACCEPT = SUPPORTED_MIME_TYPES.filter((mimeType) => mimeType.startsWith("application/")).join(",");
+const FILE_ACCEPT = SUPPORTED_MIME_TYPES.filter((mimeType) => !/^(image|video)\//.test(mimeType)).join(",");
 
 const QUICKTIME_ATOMS = new Set(["moov", "mdat", "wide", "free", "skip"]);
 
@@ -329,6 +336,16 @@ function ascii(bytes: Uint8Array, start: number, end: number): string {
 
 const OLE2_EXTENSIONS = new Set([".doc", ".ppt"]);
 const ZIP_EXTENSIONS = new Set([".docx", ".pptx"]);
+
+const UTF8_BOM = "\xef\xbb\xbf";
+const SRT_FIRST_CUE = /^\s*\d+\s/;
+
+function sniffCaptionType(bytes: Uint8Array, ext: string): string | undefined {
+  const start = ascii(bytes, 0, 12);
+  const text = start.startsWith(UTF8_BOM) ? start.slice(UTF8_BOM.length) : start;
+  if (text.startsWith("WEBVTT")) return "text/vtt";
+  return ext === ".srt" && SRT_FIRST_CUE.test(text) ? "application/x-subrip" : undefined;
+}
 
 function sniffMimeType(bytes: Uint8Array, name: string): string | undefined {
   if (bytes.length < 12) return undefined;
@@ -345,14 +362,14 @@ function sniffMimeType(bytes: Uint8Array, name: string): string | undefined {
   const box = ascii(bytes, 4, 8);
   if (box === "ftyp") return ascii(bytes, 8, 12) === "qt  " ? "video/quicktime" : "video/mp4";
   if (QUICKTIME_ATOMS.has(box)) return "video/quicktime";
-  return undefined;
+  return sniffCaptionType(bytes, ext);
 }
 
 function requireMediaContent(bytes: Uint8Array, source: string, name: string = source): string {
   const mimeType = sniffMimeType(bytes, name);
   if (!mimeType) {
     throw new Error(
-      `${source} is not a JPEG, PNG, WebP, GIF, MP4, QuickTime, PDF, PPT, PPTX, DOC or DOCX file. Its content was checked, and for Office files its extension too.`,
+      `${source} is not a JPEG, PNG, WebP, GIF, MP4, QuickTime, PDF, PPT, PPTX, DOC, DOCX, SRT or VTT file. Its content was checked, and for Office and SRT files its extension too.`,
     );
   }
   return mimeType;
@@ -361,6 +378,7 @@ function requireMediaContent(bytes: Uint8Array, source: string, name: string = s
 function sizeLimitFor(mimeType: string): number {
   if (mimeType.startsWith("image/")) return MAX_IMAGE_BYTES;
   if (mimeType.startsWith("video/")) return MAX_VIDEO_BYTES;
+  if (CAPTION_MIME_TYPES.has(mimeType)) return MAX_CAPTION_BYTES;
   return MAX_DOCUMENT_BYTES;
 }
 
@@ -446,7 +464,7 @@ export async function resolveLocalMedia(cfg: PluginConfig, filePath: string): Pr
   const declaredMime = MIME_BY_EXT[extname(requested).toLowerCase()];
   if (!declaredMime) {
     throw new Error(
-      `Unsupported media type for "${filePath}". AdaptlyPost accepts .jpg, .jpeg, .png, .webp, .gif, .mp4 and .mov files, and .pdf, .ppt, .pptx, .doc and .docx for LinkedIn documents.`,
+      `Unsupported media type for "${filePath}". AdaptlyPost accepts .jpg, .jpeg, .png, .webp, .gif, .mp4 and .mov files, and .pdf, .ppt, .pptx, .doc and .docx for LinkedIn documents, and .srt and .vtt for YouTube captions.`,
     );
   }
 
@@ -584,7 +602,7 @@ function httpsGet(url: URL, signal: AbortSignal): Promise<IncomingMessage> {
   return new Promise((resolveResponse, reject) => {
     const req = request(
       url,
-      { method: "GET", lookup: publicOnlyLookup, signal, headers: { Accept: `image/*,video/*,${DOCUMENT_ACCEPT}` } },
+      { method: "GET", lookup: publicOnlyLookup, signal, headers: { Accept: `image/*,video/*,${FILE_ACCEPT}` } },
       resolveResponse,
     );
     req.on("error", reject);
@@ -650,6 +668,9 @@ export async function uploadRemoteUrl(
   const mimeType = requireMediaContent(body, describeRemoteUrl(url), url.pathname);
   if (mimeType.startsWith("image/") && body.length > MAX_IMAGE_BYTES) {
     throw new Error(`${describeRemoteUrl(url)} is over the ${formatBytes(MAX_IMAGE_BYTES)} image limit.`);
+  }
+  if (CAPTION_MIME_TYPES.has(mimeType) && body.length > MAX_CAPTION_BYTES) {
+    throw new Error(`${describeRemoteUrl(url)} is over the ${formatBytes(MAX_CAPTION_BYTES)} caption file limit.`);
   }
   if (mimeType.startsWith("application/") && body.length > MAX_DOCUMENT_BYTES) {
     throw new Error(`${describeRemoteUrl(url)} is over the ${formatBytes(MAX_DOCUMENT_BYTES)} document limit.`);

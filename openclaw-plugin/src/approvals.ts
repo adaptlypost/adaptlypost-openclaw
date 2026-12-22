@@ -429,6 +429,7 @@ function youtubeExtras(entry: ConfigEntry): string {
   const tags = stringArray(entry.tags);
   const parts = [
     tags.length ? `tags ${tags.join(", ")}` : undefined,
+    nonEmpty(entry.captionUrl) ? `captions ${String(entry.captionLanguage)} from ${entry.captionUrl}` : undefined,
     nonEmpty(entry.playlistId) ? `playlist ${entry.playlistId}` : undefined,
     nonEmpty(entry.categoryId) ? `category ${entry.categoryId}` : undefined,
     entry.license === "creativeCommon" ? "Creative Commons license" : undefined,
