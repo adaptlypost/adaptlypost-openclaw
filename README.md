@@ -1,6 +1,6 @@
 # AdaptlyPost Agent Skill 📬
 
-Schedule and manage social media posts across 16 platforms: Instagram, X (Twitter), Bluesky, TikTok, Threads, LinkedIn, Facebook, Pinterest, YouTube, Mastodon, Google Business Profile, Telegram, Tumblr, WordPress, Reddit and Snapchat — from a single API, read how they performed, and answer the comments, mentions, direct messages and Google reviews they get. AdaptlyPost is a SaaS tool: no self-hosting required.
+Schedule and manage social media posts across 17 platforms: Instagram, X (Twitter), Bluesky, TikTok, Threads, LinkedIn, Facebook, Pinterest, YouTube, Mastodon, Google Business Profile, Telegram, Tumblr, WordPress, Reddit, Snapchat and Discord — from a single API, read how they performed, and answer the comments, mentions, direct messages and Google reviews they get. AdaptlyPost is a SaaS tool: no self-hosting required.
 
 The same skill file sits in two places, because OpenClaw and Hermes Agent look for it in different folders. OpenClaw reads `SKILL.md` at the repo root. Hermes reads `skills/adaptlypost/SKILL.md`.
 

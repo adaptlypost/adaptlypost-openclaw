@@ -140,6 +140,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   WORDPRESS: "WordPress",
   REDDIT: "Reddit",
   SNAPCHAT: "Snapchat",
+  DISCORD: "Discord",
   MANUAL: "Manual channel",
 };
 
@@ -160,6 +161,7 @@ const CONNECTION_FIELDS: Record<string, string> = {
   WORDPRESS: "wordpressConnectionIds",
   REDDIT: "redditConnectionIds",
   SNAPCHAT: "snapchatConnectionIds",
+  DISCORD: "discordConnectionIds",
   MANUAL: "manualChannelIds",
 };
 

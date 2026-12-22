@@ -29,6 +29,13 @@ function serveApi(me) {
           username: "acme",
           status: "active",
         },
+        {
+          id: "dc-1",
+          platform: "DISCORD",
+          displayName: "#releases",
+          username: "Kawa Studio",
+          status: "active",
+        },
       ],
     },
   };
@@ -87,5 +94,24 @@ describe("a Contributor key scheduling a post", () => {
       }),
       /refuses a recurring post/,
     );
+  });
+});
+
+describe("a post to a Discord channel", () => {
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  it("names the channel in the approval prompt", async () => {
+    const cfg = serveApi(contributorMe({ id: "ws-1", requiresApproval: true }));
+
+    const request = await describeApproval(cfg, CREATE_POST_TOOL, {
+      ...scheduled,
+      platforms: ["DISCORD"],
+      linkedinConnectionIds: undefined,
+      discordConnectionIds: ["dc-1"],
+    });
+
+    assert.match(request?.description ?? "", /Discord.*(#releases|Kawa Studio)/);
   });
 });

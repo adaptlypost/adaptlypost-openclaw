@@ -592,3 +592,14 @@ These platforms use only connection ID arrays, plus `twitterConfigs` for an X qu
 - A video takes an image or a video frame as its thumbnail (`platformThumbnails` with `thumbnailUrl` or `thumbnailTimestampMs`)
 - No alt text, first comments, threads, image shapes or analytics
 - Connecting a chat happens in the AdaptlyPost app: add the AdaptlyPost bot to the channel or group and send it the connect code from the Connectors page
+
+### Discord
+
+- Uses `discordConnectionIds` array (channels of a server); one post can go to several channels
+- Character limit: 2000. Text is required when there is no media
+- Up to 10 files of 20 MB each: JPEG, PNG, GIF or WebP images and MP4, MOV or WebM videos, which can mix in one `CAROUSEL`
+- Discord Markdown works: bold, headings, lists, code and masked links
+- `<@&ROLE_ID>` and `<@USER_ID>` mentions notify people; `@everyone` and `@here` notify nobody
+- In a forum channel each post opens its own thread, titled with the first line of the text (up to 100 characters). A forum channel that requires a tag refuses the post, because AdaptlyPost cannot add tags
+- `mediaAltTexts` go to Discord
+- No first comments, threads of replies or analytics

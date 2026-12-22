@@ -2,7 +2,7 @@
 
 Schedule and publish social posts to LinkedIn, X, Instagram, Facebook, TikTok,
 YouTube, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile,
-Telegram, Tumblr, WordPress, Reddit and Snapchat, from inside OpenClaw. Fill
+Telegram, Tumblr, WordPress, Reddit, Snapchat and Discord, from inside OpenClaw. Fill
 posting queues, plan posts you publish by hand, and read and answer the
 comments, mentions, direct messages and Google reviews those accounts get.
 
@@ -317,6 +317,16 @@ it before it goes live. A Spotlight on a post without a video fails with 400
 `SNAPCHAT_SPOTLIGHT_VIDEO_REQUIRED`; switch that account to `STORY` or attach a
 video. Snapchat has no first comments, threads, link cards or analytics.
 
+Discord channels go in `discordConnectionIds`, and one post can go to several.
+A post there is text up to 2000 characters, up to 10 files of 20 MB each, or
+both, and images and videos can mix in one message. Discord Markdown works.
+`<@&ROLE_ID>` and `<@USER_ID>` mentions notify people; `@everyone` and `@here`
+notify nobody. In a forum channel each post opens its own thread, titled with
+the first line of the text. A forum channel that requires a tag refuses the
+post, so turn off required tags in the channel's settings. Discord has no
+config, first comments, threads of replies or analytics. Connect the server and
+pick its channels in the AdaptlyPost app or through a connect link.
+
 A posting queue is a set of weekly posting times the user sets up in the
 AdaptlyPost app. To add a post to one, find its id with
 `adaptlypost_list_posting_queues` and pass it as `queueId` with mode SCHEDULE
@@ -339,7 +349,7 @@ Each entry of `adaptlypost_post_results` and of a post's `platforms` carries
 `editableFields`, which says what can change right now: `TEXT`, `TITLE`
 (YouTube and Pinterest) and `TAGS` (YouTube). It is empty until AdaptlyPost
 published the entry. YouTube, Facebook Pages (text and link posts only),
-LinkedIn, Google Business Profile, Mastodon, Telegram and Pinterest can be
+LinkedIn, Google Business Profile, Mastodon, Telegram, Discord and Pinterest can be
 edited; Instagram, Threads, TikTok, Snapchat, X, Bluesky, Reddit, Tumblr,
 WordPress and manual channels cannot. The platform is asked first, so a refusal
 leaves the stored post unchanged. Media never changes, and a YouTube edit
@@ -462,7 +472,7 @@ not clear it. A dead token or rejected media will.
 Analytics cover Facebook, Instagram, Threads, TikTok, Pinterest, Bluesky,
 YouTube, X, LinkedIn and Google Business Profile. Google Business Profile
 reports how often the location was seen, with no numbers per post. Mastodon,
-Telegram, Tumblr, WordPress, Reddit and Snapchat have no analytics, so they come back empty. Connecting an account
+Telegram, Tumblr, WordPress, Reddit, Snapchat and Discord have no analytics, so they come back empty. Connecting an account
 imports its posts from the last 180 days, and analytics are kept from then on
 while it stays connected. A `null` metric means
 the platform does not report it, which is not the same as zero. LinkedIn
